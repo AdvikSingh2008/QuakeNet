@@ -1,0 +1,184 @@
+# MathML — Mathematics and Model Role
+
+## Mission
+
+Turn the grid inputs into earthquake-only risk, cascade-adjusted risk, uncertainty ranges, and overlooked-hotspot rankings.
+
+The model should remain interpretable. Do not train a black-box machine-learning model unless sufficient labelled data unexpectedly becomes available.
+
+## Work independently
+
+Build the calculations using a small placeholder CSV with the same columns as `data/grid_inputs.csv`. At integration time, replace the placeholder with the real file without changing the formulas.
+
+## Step 1: validate inputs
+
+Check:
+
+- Every required column exists.
+- Every `cell_id` is unique.
+- Scores fall between `0` and `1`.
+- Missing values are reported.
+
+## Step 2: earthquake-only risk
+
+For cell `i`:
+
+```text
+R_E(i) = H_E(i) * E(i) * V(i)
+```
+
+Where:
+
+- `H_E` is earthquake hazard.
+- `E` is population and facility exposure.
+- `V` is building vulnerability.
+
+One simple exposure definition is:
+
+```text
+E = 0.8 * population_exposure + 0.2 * critical_facilities
+```
+
+## Step 3: tsunami contribution
+
+Use a screening-level conditional probability:
+
+```text
+P_T = P(tsunami impact | earthquake, coast, elevation)
+```
+
+Initial interpretable proxy:
+
+```text
+P_T = earthquake_hazard
+      * coastal_connection
+      * (0.5 * low_elevation + 0.5 * inverse_coast_distance)
+```
+
+Then:
+
+```text
+R_T = P_T * population_exposure * building_vulnerability
+```
+
+This estimates exposure; it is not a fluid simulation.
+
+## Step 4: landslide contribution
+
+```text
+P_L = earthquake_hazard
+      * (0.55 * slope
+         + 0.30 * terrain_instability
+         + 0.15 * rainfall_proxy)
+```
+
+Clamp the result to `0–1`.
+
+Then:
+
+```text
+R_L = P_L * population_exposure
+```
+
+## Step 5: road-isolation contribution
+
+```text
+P_A = P_L
+      * (0.7 * single_access_road
+         + 0.3 * road_fragility_proxy)
+```
+
+If no separate road-fragility input exists, use terrain instability at road locations and document the substitution.
+
+Then:
+
+```text
+R_A = P_A
+      * (0.7 * dependent_population
+         + 0.3 * critical_facilities)
+```
+
+## Step 6: combine components
+
+Normalize `R_E`, `R_T`, `R_L`, and `R_A` separately before combining:
+
+```text
+R_C = w_E * R_E
+    + w_T * R_T
+    + w_L * R_L
+    + w_A * R_A
+```
+
+Begin with equal weights:
+
+```text
+w_E = w_T = w_L = w_A = 0.25
+```
+
+Also test at least three alternative weight combinations. Conclusions that disappear after small weight changes must be labelled unstable.
+
+## Step 7: find overlooked hotspots
+
+Rank cells from highest to lowest risk:
+
+```text
+delta_rank = earthquake_only_rank - cascade_rank
+```
+
+A large positive value means the cell rose toward the top after cascading hazards were included.
+
+Report:
+
+- Five largest positive rank changes.
+- Five highest combined-risk cells.
+- Cells that are high-risk in most weighting scenarios.
+
+## Step 8: Monte Carlo uncertainty
+
+Run approximately `1,000` simulations.
+
+For each uncertain input:
+
+1. Treat the supplied score as the central estimate.
+2. Construct a reasonable low and high value from `data_confidence`.
+3. Sample within that range.
+4. Recalculate all scores and rankings.
+
+For each cell, report:
+
+- Median combined risk.
+- 5th percentile.
+- 95th percentile.
+- Mean combined rank.
+- Probability of appearing in the top ten.
+
+## Step 9: optional Pareto analysis
+
+Only do this after the core risk analysis works.
+
+For possible preparedness actions, compare:
+
+- Relative cost.
+- Expected risk reduction.
+- Population protected.
+- Benefit to isolated communities.
+
+Do not invent exact monetary costs. Low, medium, and high relative-cost categories are acceptable if clearly labelled.
+
+## Required output
+
+Create `results/risk_results.csv`:
+
+```csv
+cell_id,earthquake_risk,tsunami_risk,landslide_risk,isolation_risk,combined_risk,earthquake_rank,cascade_rank,delta_rank,risk_p05,risk_median,risk_p95,top_ten_probability,model_confidence,main_driver
+```
+
+## Deliverables
+
+- Finished risk-results CSV.
+- Formula sheet.
+- Weight-sensitivity table.
+- Monte Carlo summary.
+- List of overlooked hotspots.
+- Honest limitations.
+
