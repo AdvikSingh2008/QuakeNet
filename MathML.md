@@ -187,8 +187,18 @@ Do not invent exact monetary costs. Low, medium, and high relative-cost categori
 Create `CalculatedRisks.csv` in the project folder:
 
 ```csv
-cell_id,earthquake_risk,tsunami_risk,landslide_risk,isolation_risk,combined_risk,earthquake_rank,cascade_rank,delta_rank,risk_p05,risk_median,risk_p95,top_ten_probability,model_confidence,main_driver
+cell_id,row,column,latitude,longitude,earthquake_hazard,earthquake_impact,earthquake_risk,tsunami_hazard,tsunami_impact,tsunami_risk,landslide_hazard,landslide_impact,landslide_risk,isolation_hazard,isolation_impact,isolation_risk,combined_risk,earthquake_rank,cascade_rank,delta_rank,risk_p05,risk_median,risk_p95,mean_cascade_rank,top_ten_probability,model_confidence,main_driver,summary
 ```
+
+For every hazard:
+
+```text
+raw risk = relative hazard × potential impact
+```
+
+The exported risk column is normalized against the largest raw risk for that
+hazard so that cells can be ranked on a common `0–1` scale. These are relative
+screening scores, not calibrated event probabilities or predicted losses.
 
 ## Deliverables
 

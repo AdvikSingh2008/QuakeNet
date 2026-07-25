@@ -45,6 +45,17 @@ The team freezes the study boundary, grid, and column names before working indep
 
 The output person builds against a placeholder file with the same result columns, then replaces it with the real results at integration time.
 
+Each hazard is exported as three separate values:
+
+```text
+relative hazard × potential impact = raw risk
+```
+
+The exported risk is the raw risk normalized against the highest-risk cell for
+that hazard. Hazard and impact remain separate `0–1` screening scores, allowing
+the interface to distinguish places where an event is more plausible from
+places where its consequences could be greater.
+
 ## Verification
 
 The checks are built into `MathML.py`. Every normal run validates row counts,

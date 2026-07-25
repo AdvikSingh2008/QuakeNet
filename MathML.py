@@ -397,10 +397,10 @@ def load_inputs(path: str | Path) -> list[dict[str, float | str | int]]:
     return output
 
 
-def calculate_raw_components(
+def calculate_raw_factors(
     row: dict[str, float | str | int],
 ) -> dict[str, float]:
-    """Calculate unnormalised risk components for one cell."""
+    """Separate relative hazard and potential impact for one cell."""
 
     earthquake = float(row["earthquake_hazard"])
     population = float(row["population_exposure"])
@@ -408,9 +408,9 @@ def calculate_raw_components(
     facilities = float(row["critical_facilities"])
 
     exposure = 0.8 * population + 0.2 * facilities
-    earthquake_risk = earthquake * exposure * vulnerability
+    earthquake_impact = exposure * vulnerability
 
-    tsunami_probability = clamp(
+    tsunami_hazard = clamp(
         earthquake
         * float(row["coastal_connection"])
         * (
@@ -418,9 +418,9 @@ def calculate_raw_components(
             + 0.5 * float(row["coastal_proximity"])
         )
     )
-    tsunami_risk = tsunami_probability * population * vulnerability
+    tsunami_impact = population * vulnerability
 
-    landslide_probability = clamp(
+    landslide_hazard = clamp(
         earthquake
         * (
             0.55 * float(row["slope"])
@@ -428,29 +428,46 @@ def calculate_raw_components(
             + 0.15 * float(row["rainfall_proxy"])
         )
     )
-    landslide_risk = landslide_probability * population
+    landslide_impact = population
 
     road_fragility = clamp(
         0.6 * float(row["terrain_instability"])
         + 0.4 * float(row["slope"])
     )
-    isolation_probability = clamp(
-        landslide_probability
+    isolation_hazard = clamp(
+        landslide_hazard
         * (
             0.7 * float(row["single_access_road"])
             + 0.3 * road_fragility
         )
     )
-    isolation_exposure = (
+    isolation_impact = (
         0.7 * float(row["dependent_population"]) + 0.3 * facilities
     )
-    isolation_risk = isolation_probability * isolation_exposure
 
     return {
-        "earthquake": earthquake_risk,
-        "tsunami": tsunami_risk,
-        "landslide": landslide_risk,
-        "isolation": isolation_risk,
+        "earthquake_hazard": earthquake,
+        "earthquake_impact": earthquake_impact,
+        "tsunami_hazard": tsunami_hazard,
+        "tsunami_impact": tsunami_impact,
+        "landslide_hazard": landslide_hazard,
+        "landslide_impact": landslide_impact,
+        "isolation_hazard": isolation_hazard,
+        "isolation_impact": isolation_impact,
+    }
+
+
+def calculate_raw_components(
+    row: dict[str, float | str | int],
+) -> dict[str, float]:
+    """Calculate risk as relative hazard multiplied by potential impact."""
+
+    factors = calculate_raw_factors(row)
+    return {
+        hazard: (
+            factors[f"{hazard}_hazard"] * factors[f"{hazard}_impact"]
+        )
+        for hazard in DEFAULT_WEIGHTS
     }
 
 
@@ -485,14 +502,25 @@ def calculate_scores(
         raise ValueError("Risk weights must sum to 1")
 
     row_list = list(rows)
-    raw = {
-        str(row["cell_id"]): calculate_raw_components(row)
+    factors = {
+        str(row["cell_id"]): calculate_raw_factors(row)
         for row in row_list
+    }
+    raw = {
+        cell_id: {
+            hazard: (
+                cell_factors[f"{hazard}_hazard"]
+                * cell_factors[f"{hazard}_impact"]
+            )
+            for hazard in DEFAULT_WEIGHTS
+        }
+        for cell_id, cell_factors in factors.items()
     }
     normalised = _normalise_components(raw)
     return {
         cell_id: {
             **components,
+            **factors[cell_id],
             "combined": sum(
                 selected_weights[name] * components[name]
                 for name in selected_weights
@@ -642,9 +670,17 @@ def build_results(
                 "column": int(row["column"]),
                 "latitude": float(row["latitude"]),
                 "longitude": float(row["longitude"]),
+                "earthquake_hazard": scores["earthquake_hazard"],
+                "earthquake_impact": scores["earthquake_impact"],
                 "earthquake_risk": scores["earthquake"],
+                "tsunami_hazard": scores["tsunami_hazard"],
+                "tsunami_impact": scores["tsunami_impact"],
                 "tsunami_risk": scores["tsunami"],
+                "landslide_hazard": scores["landslide_hazard"],
+                "landslide_impact": scores["landslide_impact"],
                 "landslide_risk": scores["landslide"],
+                "isolation_hazard": scores["isolation_hazard"],
+                "isolation_impact": scores["isolation_impact"],
                 "isolation_risk": scores["isolation"],
                 "combined_risk": scores["combined"],
                 "earthquake_rank": earthquake_ranks[cell_id],
@@ -691,9 +727,17 @@ def validate_results(
             raise ValueError(f"{rank_column} is not a complete ranking")
 
     bounded_columns = (
+        "earthquake_hazard",
+        "earthquake_impact",
         "earthquake_risk",
+        "tsunami_hazard",
+        "tsunami_impact",
         "tsunami_risk",
+        "landslide_hazard",
+        "landslide_impact",
         "landslide_risk",
+        "isolation_hazard",
+        "isolation_impact",
         "isolation_risk",
         "combined_risk",
         "risk_p05",
