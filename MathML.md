@@ -6,9 +6,25 @@ Turn the grid inputs into earthquake-only risk, cascade-adjusted risk, uncertain
 
 The model should remain interpretable. Do not train a black-box machine-learning model unless sufficient labelled data unexpectedly becomes available.
 
+## Current runnable prototype
+
+No model training is required. `MathML.py` implements the documented formulas, deterministic rankings, and Monte Carlo uncertainty. It reads Person 1's standardized `CalculationInput.csv` handoff automatically from the project folder.
+
+Run the model:
+
+```powershell
+python .\MathML.py --simulations 500
+```
+
+Run the built-in checks without replacing the output:
+
+```powershell
+python .\MathML.py --self-test
+```
+
 ## Work independently
 
-Build the calculations using a small placeholder CSV with the same columns as `data/grid_inputs.csv`. At integration time, replace the placeholder with the real file without changing the formulas.
+Build the calculations using `CalculationInput.csv`. Person 1 can replace that file with a new dataset without changing the command or formulas.
 
 ## Step 1: validate inputs
 
@@ -18,6 +34,7 @@ Check:
 - Every `cell_id` is unique.
 - Scores fall between `0` and `1`.
 - Missing values are reported.
+- `row` and `column` are accepted when supplied. For Person 1's `A01`–`J10` identifiers, missing positions are derived as zero-based row/column coordinates.
 
 ## Step 2: earthquake-only risk
 
@@ -167,7 +184,7 @@ Do not invent exact monetary costs. Low, medium, and high relative-cost categori
 
 ## Required output
 
-Create `results/risk_results.csv`:
+Create `CalculatedRisks.csv` in the project folder:
 
 ```csv
 cell_id,earthquake_risk,tsunami_risk,landslide_risk,isolation_risk,combined_risk,earthquake_rank,cascade_rank,delta_rank,risk_p05,risk_median,risk_p95,top_ten_probability,model_confidence,main_driver
@@ -181,4 +198,3 @@ cell_id,earthquake_risk,tsunami_risk,landslide_risk,isolation_risk,combined_risk
 - Monte Carlo summary.
 - List of overlooked hotspots.
 - Honest limitations.
-

@@ -21,23 +21,42 @@
 | [MathML.md](MathML.md) | Mathematics/Model | Calculate risk, uncertainty, and ranking changes. |
 | [OutputUI.md](OutputUI.md) | Output/UI | Build the interactive map, charts, and final presentation. |
 
+## Current status
+
+The Person 2 pipeline uses one stable file handoff:
+
+- Person 1 writes `CalculationInput.csv` in the project folder.
+- `MathML.py` reads that file automatically when run from the project folder.
+- `MathML.py` calculates component risks, combined rankings, and Monte Carlo uncertainty.
+- Person 2 writes `CalculatedRisks.csv` in the same folder for Person 3.
+- Proxy-derived variables and modelling limitations must remain visible in the final presentation.
+
+Person 1's original committed `data/grid_inputs.csv` is preserved unchanged as a
+legacy/source file. Future handoffs use the standardized filename above.
+
 ## Shared data contract
 
 The team freezes the study boundary, grid, and column names before working independently.
 
-The input person provides:
-
-```text
-data/grid_inputs.csv
-```
-
-The mathematics person provides:
-
-```text
-results/risk_results.csv
-```
+| Handoff | Uniform filename |
+| --- | --- |
+| Person 1 to Person 2 | `CalculationInput.csv` |
+| Person 2 to Person 3 | `CalculatedRisks.csv` |
 
 The output person builds against a placeholder file with the same result columns, then replaces it with the real results at integration time.
+
+## Verification
+
+The checks are built into `MathML.py`. Every normal run validates row counts,
+cell IDs, risk ranges, rankings, and uncertainty intervals before saving the
+CSV. An explicit self-test also checks Monte Carlo reproducibility without
+creating or replacing an output file.
+
+Run the self-test with:
+
+```powershell
+python .\MathML.py --self-test
+```
 
 ## Central definitions
 
@@ -78,4 +97,3 @@ A large positive `delta_rank` identifies a location whose danger was underestima
 - Do not invent precise certainty from incomplete map data.
 - Cite every external dataset and preserve map attribution.
 - Freeze new features several hours before submission.
-
