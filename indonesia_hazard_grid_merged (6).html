@@ -1,0 +1,1271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cascading Hazard Risk Map — Indonesia</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+<style>
+  :root{
+    --bg:            #0d1418;
+    --panel:         #131f26;
+    --panel-2:       #17262f;
+    --line:          #24373f;
+    --ink:           #dfe9ec;
+    --ink-dim:       #8ea3ab;
+    --ink-faint:     #55666d;
+    --amber:         #e2a53d;
+    --amber-dim:     #9c7433;
+    --hazard:        #c0392b;
+    --mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;overflow:hidden;}
+
+  #sidebar{width:380px;min-width:380px;height:100vh;background:var(--panel);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;overflow-y:auto;}
+  #map{flex:1;height:100vh;background:#0a0f12;}
+
+  .brand{padding:16px 18px 12px 18px;border-bottom:1px solid var(--line);}
+  .brand .eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--amber);text-transform:uppercase;}
+  .brand h1{font-size:16px;font-weight:600;margin:5px 0 2px 0;letter-spacing:-0.01em;}
+  .brand .sub{font-size:11px;color:var(--ink-dim);font-family:var(--mono);}
+
+  section{padding:14px 18px;border-bottom:1px solid var(--line);}
+  section h2{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--ink-dim);margin:0 0 10px 0;display:flex;align-items:center;gap:7px;}
+  section h2::before{content:"";width:6px;height:6px;background:var(--amber);display:inline-block;}
+  section h2 .badge{margin-left:auto;font-size:9px;padding:1px 6px;border:1px solid var(--line);border-radius:20px;
+    color:var(--ink-faint);text-transform:none;letter-spacing:0;}
+
+  .filerow{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;}
+  .filerow label{flex:0 0 108px;color:var(--ink-dim);font-family:var(--mono);font-size:11px;}
+  .filerow input[type=file]{flex:1;font-size:10.5px;color:var(--ink-dim);max-width:180px;}
+  .filerow input[type=file]::file-selector-button{background:var(--panel-2);border:1px solid var(--line);color:var(--ink);
+    font-family:var(--mono);font-size:10px;padding:4px 8px;cursor:pointer;border-radius:2px;}
+  .status-dot{width:7px;height:7px;border-radius:50%;background:#4a5b62;flex-shrink:0;}
+  .status-dot.ok{background:#5fbf7a;}
+  .status-dot.demo{background:var(--amber);}
+  .hint{font-size:10.5px;color:var(--ink-dim);line-height:1.5;margin-top:6px;}
+  .hint b{color:var(--ink);}
+
+  .tabs{display:flex;gap:6px;padding:12px 18px 0 18px;}
+  .tab{flex:1;text-align:center;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;
+    padding:8px 4px;border:1px solid var(--line);border-radius:2px;cursor:pointer;color:var(--ink-dim);background:var(--panel-2);}
+  .tab.active{color:var(--amber);border-color:var(--amber-dim);background:#1f1608;}
+
+  label{display:block;font-size:11px;color:var(--ink-dim);margin-bottom:4px;font-family:var(--mono);}
+  input[type=number]{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--ink);
+    border-radius:2px;padding:6px 8px;font-family:var(--mono);}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;}
+  button{font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;padding:9px 12px;border-radius:2px;
+    border:1px solid var(--amber-dim);background:#1f1608;color:var(--amber);cursor:pointer;width:100%;
+    text-transform:uppercase;transition:.12s;}
+  button:hover{border-color:var(--amber);background:#2a1c0b;}
+  button.secondary{border-color:var(--line);background:var(--panel-2);color:var(--ink-dim);margin-top:6px;}
+
+  .layer-btn{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;
+    background:var(--panel-2);border:1px solid var(--line);color:var(--ink);font-family:var(--mono);font-size:11px;
+    padding:8px 10px;margin-bottom:6px;cursor:pointer;border-radius:2px;transition:.12s;}
+  .layer-btn:hover{border-color:var(--amber-dim);}
+  .layer-btn.active{background:#1f2f26;border-color:var(--amber);color:var(--amber);}
+  .layer-btn .swatch{width:10px;height:10px;flex-shrink:0;margin-right:8px;display:inline-block;border-radius:1px;}
+
+  .seg{display:flex;border:1px solid var(--line);border-radius:2px;overflow:hidden;}
+  .seg button{flex:1;background:var(--panel-2);border:none;color:var(--ink-dim);font-size:10.5px;padding:7px 0;
+    border-right:1px solid var(--line);}
+  .seg button:last-child{border-right:none;}
+  .seg button.active{background:var(--amber);color:#1a1206;font-weight:600;}
+
+  .chiprow{display:flex;gap:6px;flex-wrap:wrap;}
+  .chip{background:var(--panel-2);border:1px solid var(--line);color:var(--ink-dim);font-family:var(--mono);
+    font-size:10px;padding:5px 9px;border-radius:20px;cursor:pointer;user-select:none;transition:.12s;}
+  .chip.active{color:var(--amber);border-color:var(--amber-dim);background:rgba(226,165,61,.08);}
+
+  #legend-gradient{height:10px;width:100%;border-radius:2px;margin-bottom:6px;border:1px solid var(--line);}
+  .legend-scale{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--ink-dim);}
+  .legend-note{font-size:10.5px;color:var(--ink-dim);margin-top:8px;line-height:1.5;}
+
+  #cellpanel{padding:14px 18px;flex:1;}
+  .cell-empty{font-size:11.5px;color:var(--ink-dim);font-family:var(--mono);line-height:1.6;}
+  .cell-id-tag{font-family:var(--mono);font-size:12.5px;color:var(--amber);border:1px solid var(--amber-dim);
+    display:inline-block;padding:2px 8px;border-radius:2px;margin-bottom:10px;}
+  .metric{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;padding:4.5px 0;
+    border-bottom:1px dashed var(--line);gap:8px;}
+  .metric .k{color:var(--ink-dim);font-family:var(--mono);font-size:10px;}
+  .metric .v{font-family:var(--mono);font-weight:600;text-align:right;}
+  .metric-group-title{font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.1em;
+    color:var(--amber);margin:12px 0 4px 0;opacity:.85;}
+  .src-note{font-size:10px;color:var(--ink-faint);margin-top:10px;line-height:1.5;font-family:var(--mono);}
+  .event-impact-box{background:#1c1109;border-left:2px solid var(--amber);border-radius:2px;padding:10px 12px;margin-bottom:12px;}
+  .flag{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.06em;padding:2px 7px;
+    border:1px solid currentColor;border-radius:20px;margin-right:5px;display:inline-block;}
+
+  canvas.trace{width:100%;height:80px;background:#06070a;border:1px solid var(--line);border-radius:2px;
+    display:block;margin-top:6px;}
+
+  .leaflet-popup-content-wrapper{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:3px;}
+  .leaflet-popup-tip{background:var(--panel);}
+  .leaflet-popup-content{font-family:var(--sans);font-size:12px;margin:9px 11px;line-height:1.5;}
+  .pop-id{font-family:var(--mono);color:var(--amber);font-size:12px;margin-bottom:4px;}
+  .leaflet-container{background:#0a0f12;}
+  .leaflet-control-attribution{background:rgba(13,20,24,0.8) !important;color:var(--ink-dim) !important;font-size:9.5px !important;}
+  .leaflet-control-attribution a{color:var(--ink-dim) !important;}
+
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-track{background:var(--panel);}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px;}
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div class="brand">
+    <div class="eyebrow">Cascading Hazard / merged build</div>
+    <h1>Indonesia Grid Risk Overlay</h1>
+    <div class="sub" id="cellcount">286 real grid cells &middot; 0.75&deg; resolution</div>
+  </div>
+
+  <section>
+    <h2>Data inputs</h2>
+    <div class="filerow">
+      <span class="status-dot demo" id="dot-grid"></span>
+      <label for="f-grid">CalculationInput.csv (base grid)</label>
+      <input type="file" id="f-grid" accept=".csv,.txt">
+    </div>
+    <div class="src-note" style="padding:2px 0 8px 0;">
+      The page loads CalculationInput.csv from the same directory when served
+      locally; otherwise upload it here. Cell shapes are built from its coordinates.
+    </div>
+    <div class="filerow">
+      <span class="status-dot demo" id="dot-risk"></span>
+      <label for="f-risk">CalculatedRisks.csv</label>
+      <input type="file" id="f-risk" accept=".csv,.txt">
+    </div>
+    <div class="src-note" style="padding:2px 0 8px 0;">
+      Values are never embedded. The page loads CalculatedRisks.csv from the
+      same directory when served locally; otherwise upload it here. Missing values stay gray.
+    </div>
+    <div class="filerow">
+      <span class="status-dot demo" id="dot-meta"></span>
+      <label for="f-meta">model_metadata.json</label>
+      <input type="file" id="f-meta" accept=".json">
+    </div>
+    <div class="src-note" id="metadata-note" style="display:none;"></div>
+  </section>
+
+  <div class="tabs">
+    <div class="tab active" data-mode="grid">Grid explorer</div>
+    <div class="tab" data-mode="sim">Monte Carlo sim</div>
+  </div>
+
+  <div id="mode-grid">
+    <section>
+      <h2>Risk layer</h2>
+      <div id="layer-buttons"></div>
+    </section>
+    <section>
+      <h2 id="legend-title">Legend</h2>
+      <div id="legend-gradient"></div>
+      <div class="legend-scale"><span id="legend-min">0</span><span id="legend-max">1</span></div>
+      <div class="legend-note" id="legend-note"></div>
+    </section>
+  </div>
+
+  <div id="mode-sim" style="display:none">
+    <section>
+      <h2>Monte Carlo controls</h2>
+      <div class="row2">
+        <div><label>Background events</label><input type="number" id="nBackground" value="120" min="5" max="1000"></div>
+        <div><label>Max magnitude</label><input type="number" id="mMax" value="9.3" min="6" max="9.5" step="0.1"></div>
+      </div>
+      <div class="row2">
+        <div><label>Cascade productivity (k)</label><input type="number" id="kProd" value="0.06" min="0" max="0.3" step="0.01"></div>
+        <div><label>b-value (real, fit)</label><input type="number" id="bVal" value="1.167" disabled></div>
+      </div>
+      <button id="runBtn">Run simulation</button>
+      <button class="secondary" id="clearBtn">Clear events</button>
+    </section>
+    <section>
+      <h2>Catalog stats</h2>
+      <div class="metric"><span class="k">TOTAL SIMULATED</span><span class="v" id="stTotal">0</span></div>
+      <div class="metric"><span class="k">LARGEST MAGNITUDE</span><span class="v" id="stMax">&mdash;</span></div>
+      <div class="metric"><span class="k">CASCADE GENERATIONS</span><span class="v" id="stGen">0</span></div>
+      <div class="metric"><span class="k">% TRIGGERED (NON-BACKGROUND)</span><span class="v" id="stTrig">0%</span></div>
+    </section>
+  </div>
+
+  <section>
+    <h2>Base map</h2>
+    <div class="seg" id="basemap-seg">
+      <button data-base="topo" class="active">Topo</button>
+      <button data-base="street">Street</button>
+      <button data-base="sat">Satellite</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Overlays</h2>
+    <div class="chiprow">
+      <div class="chip active" data-layer="faults">Fault traces (real, GEM)</div>
+      <div class="chip" data-layer="historical">Real M7+ (2000&ndash;24)</div>
+    </div>
+  </section>
+
+  <div id="impact-banner" style="display:none;align-items:center;gap:8px;padding:9px 18px;background:#241108;
+    border-bottom:1px solid var(--amber-dim);font-family:var(--mono);font-size:10.5px;color:var(--amber);">
+    <span style="width:6px;height:6px;border-radius:50%;background:var(--amber);flex-shrink:0;box-shadow:0 0 6px var(--amber)"></span>
+    <span id="impact-banner-text" style="flex:1">Live event impact active</span>
+    <button class="secondary" style="width:auto;padding:4px 8px;margin:0" onclick="window.__clearEventImpact && window.__clearEventImpact()">Clear</button>
+  </div>
+
+  <div id="cellpanel">
+    <h2 id="panel-title">Selected cell <span class="badge" id="selBadge">&mdash;</span></h2>
+    <div id="cell-content" class="cell-empty">Click a grid cell to see its full 37-parameter breakdown, or run a Monte Carlo simulation and click a simulated event.</div>
+  </div>
+
+  <div class="src-note" style="padding:0 18px 16px 18px;">
+    Real: island geometry (basemap tiles), 253 GEM fault segments, 25,044-event USGS M4.5+ catalog (2000&ndash;24),
+    b-value fit from that catalog, real 2020-census city populations. Modeled: PGA (Esteva attenuation), soil/rock
+    zonation, tsunami/coastal exposure flags, isolation index, ETAS cascade simulation, FFT-synthesized ground motion
+    (Boore 2003). Elevation, slope, land cover, NDVI and river distance are not available in this build (need
+    DEM/satellite data access). Screening-level illustrative tool, not a certified PSHA product.
+  </div>
+</div>
+
+<div id="map"></div>
+
+<script id="data-csv" type="text/plain"></script>
+<script id="data-geojson" type="application/json">{"type":"FeatureCollection","features":[]}</script>
+<script id="data-faults" type="application/json">[{"name": "Lacson Fault", "coords": [[125.441, 7.225], [125.49, 7.076], [125.471, 6.936]]}, {"name": "Tangbulan Fault", "coords": [[125.302, 6.618], [125.626, 6.437]]}, {"name": "Magsaysay-Malalag", "coords": [[125.112, 6.786], [125.287, 6.446]]}, {"name": "Columbio", "coords": [[124.974, 6.706], [125.168, 6.619]]}, {"name": "Daguma Extension Mindanao Fault", "coords": [[124.184, 7.026], [124.387, 6.906], [124.484, 6.693], [124.891, 6.013], [125.116, 5.961]]}, {"name": "Columbio-Datu Paglas", "coords": [[124.878, 6.739], [125.028, 6.541]]}, {"name": "Mati Fault", "coords": [[126.179, 7.463], [126.16, 7.197], [126.2, 6.97]]}, {"name": "Mindanao Fault-Upi", "coords": [[124.012, 7.036], [124.143, 6.892], [124.225, 6.847]]}, {"name": "Norala-Koronadal", "coords": [[124.701, 6.586], [124.753, 6.495], [124.822, 6.467], [124.884, 6.345]]}, {"name": "Offshore Davao Gulf", "coords": [[125.631, 6.602], [125.796, 6.382], [125.844, 6.207], [125.864, 5.979], [125.781, 5.637]]}, {"name": "Unnamed fault segment", "coords": [[104.576, -8.167], [104.981, -8.569]]}, {"name": "Unnamed fault segment", "coords": [[104.981, -8.569], [105.59, -8.926]]}, {"name": "Unnamed fault segment", "coords": [[105.59, -8.926], [106.123, -9.24]]}, {"name": "Unnamed fault segment", "coords": [[106.123, -9.24], [106.345, -9.371]]}, {"name": "Unnamed fault segment", "coords": [[106.345, -9.371], [106.827, -9.665]]}, {"name": "Unnamed fault segment", "coords": [[106.827, -9.665], [107.379, -9.89]]}, {"name": "Unnamed fault segment", "coords": [[107.379, -9.89], [107.836, -10.053]]}, {"name": "Unnamed fault segment", "coords": [[108.363, -10.178], [109.067, -10.328]]}, {"name": "Unnamed fault segment", "coords": [[109.067, -10.328], [109.626, -10.371]]}, {"name": "Unnamed fault segment", "coords": [[110.159, -10.44], [110.615, -10.477]]}, {"name": "Unnamed fault segment", "coords": [[110.615, -10.477], [111.015, -10.477]]}, {"name": "Unnamed fault segment", "coords": [[111.015, -10.477], [111.523, -10.577]]}, {"name": "Unnamed fault segment", "coords": [[111.523, -10.577], [112.17, -10.652]]}, {"name": "Unnamed fault segment", "coords": [[112.17, -10.652], [112.563, -10.758]]}, {"name": "Unnamed fault segment", "coords": [[112.563, -10.758], [113.204, -10.87]]}, {"name": "Unnamed fault segment", "coords": [[115.013, -11.151], [115.571, -11.219]]}, {"name": "Unnamed fault segment", "coords": [[115.571, -11.219], [116.174, -11.275]]}, {"name": "Unnamed fault segment", "coords": [[116.174, -11.275], [116.853, -11.331]]}, {"name": "Unnamed fault segment", "coords": [[118.236, -11.387], [118.75, -11.362]]}, {"name": "Unnamed fault segment", "coords": [[118.75, -11.362], [119.27, -11.393]]}, {"name": "Unnamed fault segment", "coords": [[119.27, -11.393], [119.841, -11.462]]}, {"name": "Unnamed fault segment", "coords": [[120.451, -11.524], [120.886, -11.493]]}, {"name": "Unnamed fault segment", "coords": [[120.886, -11.493], [121.11, -11.493]]}, {"name": "Unnamed fault segment", "coords": [[121.11, -11.493], [121.783, -11.412]]}, {"name": "Unnamed fault segment", "coords": [[125.159, -10.159], [125.482, -9.984]]}, {"name": "Unnamed fault segment", "coords": [[126.333, -9.596], [126.853, -9.39]]}, {"name": "Unnamed fault segment", "coords": [[126.853, -9.39], [127.43, -9.221]]}, {"name": "Unnamed fault segment", "coords": [[127.43, -9.221], [127.9, -9.133]]}, {"name": "Unnamed fault segment", "coords": [[134.521, 6.99], [135.415, 6.895]]}, {"name": "Unnamed fault segment", "coords": [[135.415, 6.895], [136.183, 6.989]]}, {"name": "Unnamed fault segment", "coords": [[136.183, 6.989], [136.759, 7.368]]}, {"name": "Unnamed fault segment", "coords": [[93.754, 3.048], [94.405, 2.457]]}, {"name": "Unnamed fault segment", "coords": [[94.405, 2.457], [94.979, 2.104]]}, {"name": "Unnamed fault segment", "coords": [[94.979, 2.104], [95.542, 1.882]]}, {"name": "Unnamed fault segment", "coords": [[95.542, 1.882], [96.089, 1.487]]}, {"name": "Unnamed fault segment", "coords": [[96.089, 1.487], [96.202, 1.345]]}, {"name": "Unnamed fault segment", "coords": [[96.202, 1.345], [96.38, 1.123]]}, {"name": "Unnamed fault segment", "coords": [[97.011, 0.116], [97.372, -0.547]]}, {"name": "Unnamed fault segment", "coords": [[97.372, -0.547], [97.77, -1.247]]}, {"name": "Unnamed fault segment", "coords": [[97.77, -1.247], [98.035, -1.634]]}, {"name": "Unnamed fault segment", "coords": [[98.035, -1.634], [98.301, -2.021]]}, {"name": "Unnamed fault segment", "coords": [[98.301, -2.021], [98.874, -2.665]]}, {"name": "Unnamed fault segment", "coords": [[98.874, -2.665], [99.37, -3.312]]}, {"name": "Unnamed fault segment", "coords": [[99.37, -3.312], [99.675, -3.729]]}, {"name": "Unnamed fault segment", "coords": [[99.675, -3.729], [99.98, -4.145]]}, {"name": "Unnamed fault segment", "coords": [[99.98, -4.145], [100.359, -4.656]]}, {"name": "Unnamed fault segment", "coords": [[100.359, -4.656], [100.791, -5.305]]}, {"name": "Unnamed fault segment", "coords": [[100.791, -5.305], [101.346, -5.983]]}, {"name": "Unnamed fault segment", "coords": [[101.346, -5.983], [101.858, -6.558]]}, {"name": "Unnamed fault segment", "coords": [[101.858, -6.558], [102.452, -7.197]]}, {"name": "Unnamed fault segment", "coords": [[103.183, -7.621], [103.763, -7.863]]}, {"name": "Unnamed fault segment", "coords": [[103.763, -7.863], [104.576, -8.167]]}, {"name": "Unnamed fault segment", "coords": [[127.234, 7.292], [127.25, 6.447]]}, {"name": "Unnamed fault segment", "coords": [[127.25, 6.447], [127.459, 5.897]]}, {"name": "Unnamed fault segment", "coords": [[127.459, 5.897], [127.498, 5.474]]}, {"name": "Unnamed fault segment", "coords": [[127.836, 5.224], [128.151, 4.763]]}, {"name": "Unnamed fault segment", "coords": [[128.151, 4.763], [128.387, 4.335]]}, {"name": "Unnamed fault segment", "coords": [[128.387, 4.335], [128.684, 3.7]]}, {"name": "Unnamed fault segment", "coords": [[128.684, 3.7], [128.998, 3.114]]}, {"name": "Unnamed fault segment", "coords": [[128.998, 3.114], [129.217, 2.671]]}, {"name": "Unnamed fault segment", "coords": [[129.217, 2.671], [129.246, 1.928]]}, {"name": "Unnamed fault segment", "coords": [[129.246, 1.928], [129.197, 1.059]]}, {"name": "Unnamed fault segment", "coords": [[126.872, 2.346], [127.446, 2.319]]}, {"name": "Unnamed fault segment", "coords": [[126.872, 2.346], [126.426, 1.706]]}, {"name": "Unnamed fault segment", "coords": [[123.43, 2.006], [123.219, 2.024]]}, {"name": "Unnamed fault segment", "coords": [[123.219, 2.024], [122.48, 2.377]]}, {"name": "Unnamed fault segment", "coords": [[122.48, 2.377], [121.669, 2.309]]}, {"name": "Unnamed fault segment", "coords": [[121.669, 2.309], [120.824, 2.311]]}, {"name": "Unnamed fault segment", "coords": [[120.824, 2.311], [120.189, 2.208]]}, {"name": "Unnamed fault segment", "coords": [[120.189, 2.208], [119.696, 2.033]]}, {"name": "Unnamed fault segment", "coords": [[119.306, 1.577], [119.249, 0.714]]}, {"name": "Unnamed fault segment", "coords": [[123.424, -2.846], [123.672, -3.094]]}, {"name": "Unnamed fault segment", "coords": [[123.706, -3.941], [123.458, -4.576]]}, {"name": "Unnamed fault segment", "coords": [[123.458, -4.576], [124.06, -4.701]]}, {"name": "Unnamed fault segment", "coords": [[124.06, -4.701], [124.662, -4.824]]}, {"name": "Unnamed fault segment", "coords": [[124.662, -4.824], [125.282, -4.789]]}, {"name": "Unnamed fault segment", "coords": [[125.282, -4.789], [125.901, -4.754]]}, {"name": "Unnamed fault segment", "coords": [[125.901, -4.754], [126.432, -4.471]]}, {"name": "Unnamed fault segment", "coords": [[126.432, -4.471], [126.963, -4.188]]}, {"name": "Unnamed fault segment", "coords": [[125.969, -0.278], [125.969, 0.19]]}, {"name": "Unnamed fault segment", "coords": [[119.475, -0.081], [119.296, -0.68]]}, {"name": "Unnamed fault segment", "coords": [[119.296, -0.68], [119.045, -1.491]]}, {"name": "Unnamed fault segment", "coords": [[119.045, -1.491], [118.884, -1.95]]}, {"name": "Unnamed fault segment", "coords": [[118.884, -1.95], [118.723, -2.408]]}, {"name": "Unnamed fault segment", "coords": [[118.723, -2.408], [118.578, -3.255]]}, {"name": "Unnamed fault segment", "coords": [[118.578, -3.255], [118.823, -3.61]]}, {"name": "Unnamed fault segment", "coords": [[126.817, -1.018], [126.393, -0.648]]}, {"name": "Unnamed fault segment", "coords": [[128.383, -2.286], [129.258, -2.416]]}, {"name": "Unnamed fault segment", "coords": [[129.258, -2.416], [130.107, -2.519]]}, {"name": "Unnamed fault segment", "coords": [[130.107, -2.519], [130.585, -2.694]]}, {"name": "Unnamed fault segment", "coords": [[130.585, -2.694], [131.063, -2.868]]}, {"name": "Unnamed fault segment", "coords": [[131.063, -2.868], [131.489, -3.149]]}, {"name": "Unnamed fault segment", "coords": [[131.489, -3.149], [131.915, -3.429]]}, {"name": "Unnamed fault segment", "coords": [[131.915, -3.429], [132.316, -3.935]]}, {"name": "Unnamed fault segment", "coords": [[120.543, -7.812], [121.253, -7.99]]}, {"name": "Unnamed fault segment", "coords": [[121.253, -7.99], [121.891, -8.062]]}, {"name": "Unnamed fault segment", "coords": [[121.891, -8.062], [122.673, -7.853]]}, {"name": "Unnamed fault segment", "coords": [[124.235, -7.784], [124.75, -7.644]]}, {"name": "Unnamed fault segment", "coords": [[124.75, -7.644], [125.264, -7.503]]}, {"name": "Unnamed fault segment", "coords": [[125.264, -7.503], [125.761, -7.433]]}, {"name": "Unnamed fault segment", "coords": [[126.258, -7.309], [126.755, -7.185]]}, {"name": "Unnamed fault segment", "coords": [[126.755, -7.185], [127.393, -7.184]]}, {"name": "Unnamed fault segment", "coords": [[127.393, -7.184], [127.854, -6.99]]}, {"name": "Unnamed fault segment", "coords": [[128.315, -6.795], [128.776, -6.565]]}, {"name": "Unnamed fault segment", "coords": [[128.776, -6.565], [129.236, -6.334]]}, {"name": "Unnamed fault segment", "coords": [[130.443, -6.717], [131.01, -6.68]]}, {"name": "Unnamed fault segment", "coords": [[138.674, -0.82], [138.054, -0.718]]}, {"name": "Unnamed fault segment", "coords": [[137.435, -0.616], [136.943, -0.422]]}, {"name": "Unnamed fault segment", "coords": [[136.451, -0.228], [135.656, -0.023]]}, {"name": "Unnamed fault segment", "coords": [[134.471, 0.259], [133.899, 0.057]]}, {"name": "Unnamed fault segment", "coords": [[132.824, -0.043], [132.515, 0.017]]}, {"name": "Unnamed fault segment", "coords": [[132.373, 0.034], [131.738, 0.15]]}, {"name": "Unnamed fault segment", "coords": [[131.738, 0.15], [131.102, 0.266]]}, {"name": "Unnamed fault segment", "coords": [[131.102, 0.266], [130.546, 0.475]]}, {"name": "Unnamed fault segment", "coords": [[130.546, 0.475], [129.989, 0.684]]}, {"name": "Unnamed fault segment", "coords": [[129.989, 0.684], [129.197, 1.059]]}, {"name": "Unnamed fault segment", "coords": [[94.883, 7.139], [94.497, 6.837]]}, {"name": "Unnamed fault segment", "coords": [[125.969, 0.19], [125.616, -0.128]]}, {"name": "Unnamed fault segment", "coords": [[125.616, -0.128], [125.263, -0.446]]}, {"name": "Unnamed fault segment", "coords": [[125.263, -0.446], [124.857, -0.269]]}, {"name": "Unnamed fault segment", "coords": [[124.857, -0.269], [124.416, 0.013]]}, {"name": "Unnamed fault segment", "coords": [[123.535, 1.354], [123.448, 1.812]]}, {"name": "Unnamed fault segment", "coords": [[123.448, 1.812], [123.43, 2.006]]}, {"name": "Unnamed fault segment", "coords": [[93.852, 0.882], [94.415, 1.493]]}, {"name": "Unnamed fault segment", "coords": [[94.415, 1.493], [94.979, 2.104]]}, {"name": "Unnamed fault segment", "coords": [[134.521, 6.99], [134.269, 6.61]]}, {"name": "Unnamed fault segment", "coords": [[134.269, 6.61], [133.989, 6.333]]}, {"name": "Unnamed fault segment", "coords": [[133.989, 6.333], [133.674, 6.156]]}, {"name": "Unnamed fault segment", "coords": [[133.674, 6.156], [133.429, 5.962]]}, {"name": "Unnamed fault segment", "coords": [[133.429, 5.962], [133.308, 5.734]]}, {"name": "Unnamed fault segment", "coords": [[133.308, 5.734], [133.24, 5.349]]}, {"name": "Unnamed fault segment", "coords": [[133.24, 5.349], [133.189, 5.016]]}, {"name": "Unnamed fault segment", "coords": [[133.189, 5.016], [133.032, 4.788]]}, {"name": "Unnamed fault segment", "coords": [[133.032, 4.788], [132.911, 4.454]]}, {"name": "Unnamed fault segment", "coords": [[132.911, 4.454], [132.79, 4.12]]}, {"name": "Unnamed fault segment", "coords": [[132.79, 4.12], [132.74, 3.698]]}, {"name": "Unnamed fault segment", "coords": [[132.74, 3.698], [132.795, 3.312]]}, {"name": "Unnamed fault segment", "coords": [[132.795, 3.312], [132.85, 2.908]]}, {"name": "Unnamed fault segment", "coords": [[132.85, 2.908], [132.817, 2.539]]}, {"name": "Unnamed fault segment", "coords": [[132.817, 2.539], [132.766, 2.257]]}, {"name": "Unnamed fault segment", "coords": [[132.766, 2.257], [132.734, 1.728]]}, {"name": "Unnamed fault segment", "coords": [[132.734, 1.728], [132.72, 1.165]]}, {"name": "Unnamed fault segment", "coords": [[132.72, 1.165], [132.651, 0.812]]}, {"name": "Unnamed fault segment", "coords": [[138.793, -1.159], [139.257, -1.39]]}, {"name": "Unnamed fault segment", "coords": [[139.257, -1.39], [139.805, -1.557]]}, {"name": "Unnamed fault segment", "coords": [[139.805, -1.557], [140.226, -1.767]]}, {"name": "Unnamed fault segment", "coords": [[140.226, -1.767], [140.837, -1.893]]}, {"name": "Unnamed fault segment", "coords": [[140.837, -1.893], [141.195, -2.167]]}, {"name": "Unnamed fault segment", "coords": [[141.195, -2.167], [141.594, -2.272]]}, {"name": "Unnamed fault segment", "coords": [[141.594, -2.272], [141.868, -2.398]]}, {"name": "Unnamed fault segment", "coords": [[141.868, -2.398], [142.246, -2.693]]}, {"name": "Unnamed fault segment", "coords": [[138.793, -1.159], [138.972, -1.607]]}, {"name": "Unnamed fault segment", "coords": [[126.426, 1.706], [126.144, 1.001]]}, {"name": "Unnamed fault segment", "coords": [[126.426, 1.706], [126.144, 1.001]]}, {"name": "Unnamed fault segment", "coords": [[126.144, 1.001], [125.969, 0.19]]}, {"name": "Unnamed fault segment", "coords": [[126.144, 1.001], [125.969, 0.19]]}, {"name": "Unnamed fault segment", "coords": [[95.094, 5.737], [95.951, 5.021], [96.593, 4.414]]}, {"name": "Unnamed fault segment", "coords": [[95.326, 5.912], [95.951, 5.021]]}, {"name": "Unnamed fault segment", "coords": [[96.593, 4.414], [96.813, 4.293], [97.849, 3.56], [97.987, 3.218]]}, {"name": "Unnamed fault segment", "coords": [[97.987, 3.218], [98.893, 2.18], [98.985, 2.017]]}, {"name": "Unnamed fault segment", "coords": [[99.115, 1.844], [99.331, 1.507]]}, {"name": "Unnamed fault segment", "coords": [[99.331, 1.507], [99.581, 0.704], [100.054, 0.251], [100.155, 0.205]]}, {"name": "Unnamed fault segment", "coords": [[99.331, 1.507], [100.133, 0.52], [100.155, 0.205]]}, {"name": "Unnamed fault segment", "coords": [[100.155, 0.205], [100.247, 0.08]]}, {"name": "Unnamed fault segment", "coords": [[100.155, -0.026], [100.247, -0.072], [100.561, -0.555], [100.607, -0.728]]}, {"name": "Unnamed fault segment", "coords": [[100.561, -0.555], [100.607, -0.728], [100.852, -1.148]]}, {"name": "Unnamed fault segment", "coords": [[100.852, -1.148], [101.168, -1.596], [101.214, -1.797]]}, {"name": "Unnamed fault segment", "coords": [[101.168, -1.596], [101.214, -1.797], [101.606, -2.193]]}, {"name": "Unnamed fault segment", "coords": [[101.56, -2.334], [101.866, -2.731], [102.034, -2.777]]}, {"name": "Unnamed fault segment", "coords": [[101.866, -2.731], [102.034, -2.777], [102.37, -3.262]]}, {"name": "Unnamed fault segment", "coords": [[102.37, -3.262], [102.511, -3.441], [102.557, -3.577]]}, {"name": "Unnamed fault segment", "coords": [[102.557, -3.577], [103.21, -4.304], [103.421, -4.35]]}, {"name": "Unnamed fault segment", "coords": [[103.421, -4.35], [104.293, -5.177], [104.339, -5.313]]}, {"name": "Unnamed fault segment", "coords": [[104.339, -5.313], [104.764, -5.834], [104.883, -6.154], [104.837, -6.604], [104.764, -6.697]]}, {"name": "Unnamed fault segment", "coords": [[104.883, -6.154], [105.035, -6.604], [105.322, -7.093]]}, {"name": "Unnamed fault segment", "coords": [[116.053, -7.497], [116.467, -7.668], [117.479, -7.688], [119.079, -7.576], [120.676, -7.53]]}, {"name": "Unnamed fault segment", "coords": [[120.676, -7.53], [123.759, -7.847], [124.58, -7.871], [125.234, -7.755], [125.841, -7.53], [126.372, -7.131]]}, {"name": "Unnamed fault segment", "coords": [[126.372, -7.131], [127.544, -6.922], [129.825, -6.697], [130.247, -6.355], [130.626, -5.791], [130.951, -5.237]]}, {"name": "Unnamed fault segment", "coords": [[116.668, -11.615], [119.522, -10.736]]}, {"name": "Unnamed fault segment", "coords": [[130.187, -4.035], [128.349, -4.274], [126.036, -4.122]]}, {"name": "Unnamed fault segment", "coords": [[120.351, -2.147], [120.213, -1.993], [120.094, -1.743], [119.882, -1.135], [119.836, -0.772], [119.744, -0.644], [119.744, -0.321], [119.425, 0.221], [119.346, 0.834], [119.438, 1.138], [119.438, 1.836]]}, {"name": "Unnamed fault segment", "coords": [[120.66, -2.193], [120.863, -2.378], [121.643, -2.562], [121.789, -2.685], [122.0, -2.685]]}, {"name": "Unnamed fault segment", "coords": [[123.187, -2.972], [123.51, -3.064], [123.739, -3.178], [124.031, -3.517], [124.078, -3.658], [124.078, -3.854], [123.891, -4.266], [123.647, -4.529]]}, {"name": "Unnamed fault segment", "coords": [[124.99, 3.861], [125.059, 4.483], [124.898, 4.964], [124.558, 5.268], [124.108, 5.523], [123.865, 5.615], [123.536, 5.932], [123.387, 6.18], [123.256, 6.53]]}, {"name": "Unnamed fault segment", "coords": [[124.876, 0.297], [125.498, 1.13], [125.59, 1.553], [125.682, 1.814], [125.75, 2.298], [125.888, 2.578], [125.888, 2.911], [126.325, 3.755], [126.583, 4.437], [126.629, 5.2]]}, {"name": "Unnamed fault segment", "coords": [[127.149, -0.995], [126.845, -0.489], [126.772, 0.251], [126.845, 0.406], [127.005, 1.176], [127.195, 1.6], [127.376, 1.838], [127.588, 2.578], [127.588, 3.117], [127.634, 3.227], [127.493, 3.884], [127.422, 4.391], [127.493, 5.107], [127.563, 5.449]]}, {"name": "Unnamed fault segment", "coords": [[133.814, -0.891], [133.906, -0.949], [133.958, -1.101], [134.18, -1.498]]}, {"name": "Unnamed fault segment", "coords": [[132.373, -0.026], [132.736, 0.342], [133.393, 0.612], [134.179, 0.52], [135.257, 0.274], [136.893, -0.405], [137.66, -0.601], [138.293, -0.815], [138.907, -0.95], [139.047, -1.038], [139.172, -1.174], [139.989, -1.639], [140.462, -1.751], [140.821, -1.8], [142.8, -2.783], [143.47, -2.845], [143.692, -2.908], [143.751, -2.957]]}, {"name": "Unnamed fault segment", "coords": [[108.719, -7.667], [108.608, -7.366], [108.443, -7.159], [108.162, -6.946]]}, {"name": "Unnamed fault segment", "coords": [[107.977, -6.721], [107.722, -6.552], [107.448, -6.552]]}, {"name": "Unnamed fault segment", "coords": [[107.006, -7.06], [106.374, -7.339]]}, {"name": "Unnamed fault segment", "coords": [[110.215, -7.13], [110.672, -7.13]]}, {"name": "Unnamed fault segment", "coords": [[110.604, -8.23], [110.778, -7.935]]}, {"name": "Unnamed fault segment", "coords": [[120.518, -6.612], [120.586, -6.148], [120.548, -5.733], [120.413, -5.431], [119.9, -4.674], [119.864, -4.444], [119.9, -4.272], [119.832, -3.789], [119.675, -3.662], [119.522, -3.399]]}, {"name": "Unnamed fault segment", "coords": [[120.29, -1.83], [120.358, -1.559], [120.377, -0.891]]}, {"name": "Unnamed fault segment", "coords": [[122.339, -1.01], [122.606, -0.777], [122.876, -0.752], [123.525, -0.822], [123.764, -0.789], [124.329, -0.584]]}, {"name": "Unnamed fault segment", "coords": [[122.741, 1.129], [122.785, 0.912], [122.92, 0.637], [123.306, 0.014]]}, {"name": "Unnamed fault segment", "coords": [[133.958, -1.101], [134.889, -1.399], [136.878, -1.69], [137.156, -1.777], [137.767, -1.751]]}, {"name": "Unnamed fault segment", "coords": [[123.238, -0.789], [124.165, -1.01], [125.045, -1.15], [126.278, -1.219], [127.253, -1.22], [128.709, -1.15], [130.217, -1.01], [131.767, -0.726], [131.945, -0.661], [132.341, -0.726], [133.695, -0.824], [133.814, -0.891]]}, {"name": "Unnamed fault segment", "coords": [[122.204, -2.79], [122.852, -2.79], [123.764, -2.525], [124.707, -2.148], [126.234, -2.009], [127.321, -1.99], [128.307, -1.883], [129.354, -1.604], [129.78, -1.445], [130.082, -1.244], [130.217, -1.01]]}, {"name": "Unnamed fault segment", "coords": [[141.98, -5.219], [140.975, -4.763], [140.383, -4.44], [139.85, -4.044], [138.317, -3.621], [137.618, -3.481]]}, {"name": "Unnamed fault segment", "coords": [[132.625, -0.014], [134.399, -0.256], [134.598, -0.371], [134.753, -0.51], [134.889, -0.703], [135.0, -0.936]]}, {"name": "Unnamed fault segment", "coords": [[132.514, -6.561], [132.681, -6.235], [132.972, -5.852], [133.05, -5.654], [133.161, -5.23], [133.194, -4.415]]}, {"name": "Unnamed fault segment", "coords": [[132.528, -6.672], [132.887, -6.347], [133.148, -5.9], [133.341, -5.788], [133.341, -5.605], [133.708, -4.918], [134.34, -4.304]]}, {"name": "Unnamed fault segment", "coords": [[134.589, -4.527], [134.327, -4.865], [134.216, -5.141], [133.893, -5.703], [133.341, -6.449], [133.014, -6.751]]}, {"name": "Unnamed fault segment", "coords": [[131.719, -3.804], [131.988, -3.985], [132.6, -4.241]]}, {"name": "Unnamed fault segment", "coords": [[130.891, -3.949], [131.219, -3.838]]}, {"name": "Unnamed fault segment", "coords": [[131.982, -2.743], [132.204, -2.651], [132.56, -2.651], [132.782, -2.832], [132.782, -2.987], [132.972, -3.614], [133.171, -3.775], [133.282, -4.018]]}, {"name": "Unnamed fault segment", "coords": [[130.677, -0.783], [131.766, -0.401]]}, {"name": "Unnamed fault segment", "coords": [[132.867, -0.818], [132.315, -0.877], [132.093, -0.93], [131.766, -0.93], [131.623, -0.743]]}, {"name": "Unnamed fault segment", "coords": [[133.305, -0.93], [132.815, -0.93], [132.658, -0.989], [132.315, -0.877]]}, {"name": "Unnamed fault segment", "coords": [[133.916, -1.61], [133.609, -1.61], [133.083, -1.524], [132.88, -1.413], [132.671, -1.413], [132.489, -1.498], [132.204, -1.498], [131.956, -1.341], [131.789, -1.301], [131.655, -1.189]]}, {"name": "Unnamed fault segment", "coords": [[133.556, -2.116], [132.894, -1.623], [132.671, -1.511], [132.489, -1.498]]}, {"name": "Unnamed fault segment", "coords": [[134.027, -1.453], [134.138, -2.379], [134.703, -3.454]]}, {"name": "Unnamed fault segment", "coords": [[134.507, -2.438], [134.589, -3.013]]}, {"name": "Unnamed fault segment", "coords": [[134.674, -2.936], [134.925, -3.614]]}, {"name": "Unnamed fault segment", "coords": [[134.989, -3.749], [135.235, -3.933]]}, {"name": "Unnamed fault segment", "coords": [[135.036, -3.302], [135.382, -3.749], [135.578, -3.861]]}, {"name": "Unnamed fault segment", "coords": [[133.805, -3.581], [133.936, -3.454], [133.987, -3.454], [134.32, -3.124]]}, {"name": "Unnamed fault segment", "coords": [[134.657, -3.581], [134.327, -3.775], [134.209, -3.804], [134.098, -3.906]]}, {"name": "Unnamed fault segment", "coords": [[134.814, -4.1], [135.382, -3.916], [135.814, -3.887]]}, {"name": "Unnamed fault segment", "coords": [[134.902, -4.241], [135.124, -4.212], [135.467, -4.08], [135.859, -4.044], [136.052, -3.749]]}, {"name": "Unnamed fault segment", "coords": [[143.872, -6.999], [143.598, -6.794], [143.47, -6.754], [142.902, -6.324], [142.634, -6.229], [142.35, -6.065], [142.108, -5.884], [141.948, -5.693], [141.54, -5.582], [140.906, -5.316], [140.573, -5.227], [140.155, -4.988], [140.044, -4.988], [139.446, -4.724], [138.6, -4.724], [138.035, -4.662], [137.127, -4.465], [136.722, -4.281], [136.5, -4.324], [135.748, -4.353], [135.493, -4.304], [135.235, -4.169]]}, {"name": "Unnamed fault segment", "coords": [[136.052, -3.749], [135.954, -3.525], [135.954, -3.216], [135.991, -2.973], [136.102, -2.789], [136.5, -2.438]]}, {"name": "Unnamed fault segment", "coords": [[136.643, -2.27], [136.996, -2.254], [137.016, -2.215], [137.332, -2.215], [137.6, -2.119], [137.862, -2.103]]}, {"name": "Unnamed fault segment", "coords": [[137.522, -1.511], [137.816, -1.623], [138.228, -1.666]]}, {"name": "Unnamed fault segment", "coords": [[138.339, -1.778], [138.607, -1.847]]}, {"name": "Unnamed fault segment", "coords": [[139.218, -2.231], [139.106, -2.27], [138.678, -2.254]]}, {"name": "Unnamed fault segment", "coords": [[138.901, -2.96], [138.414, -2.75], [138.208, -2.75], [137.6, -2.934], [137.378, -2.96]]}, {"name": "Unnamed fault segment", "coords": [[139.838, -3.532], [140.008, -3.778]]}, {"name": "Unnamed fault segment", "coords": [[140.351, -3.451], [140.409, -3.712], [140.573, -3.956], [140.662, -4.235]]}, {"name": "Unnamed fault segment", "coords": [[140.351, -3.956], [140.599, -4.281]]}, {"name": "Unnamed fault segment", "coords": [[140.864, -4.392], [140.922, -4.596], [141.107, -4.613]]}, {"name": "Unnamed fault segment", "coords": [[94.804, 2.276], [94.392, 2.51], [93.514, 3.273], [93.178, 3.843], [92.844, 4.522], [92.523, 6.173], [92.333, 6.771], [91.47, 8.148], [91.414, 9.959], [91.504, 10.492], [91.549, 10.605], [91.566, 11.066], [91.628, 11.285], [91.653, 11.753], [91.785, 11.996], [91.805, 12.108], [91.744, 12.326], [91.731, 12.613], [91.754, 12.724], [91.865, 12.903], [91.947, 13.275], [92.135, 13.638], [92.171, 13.844], [92.23, 13.888], [92.338, 14.179], [92.662, 14.429], [92.732, 14.525], [92.842, 14.545], [93.234, 15.256], [93.311, 15.325], [93.333, 15.394], [93.431, 15.466], [93.464, 15.587], [93.524, 15.616], [93.585, 15.79], [93.623, 16.178], [93.706, 16.314], [93.669, 16.476], [93.956, 16.914], [93.948, 17.094], [93.864, 17.346], [93.912, 17.581]]}, {"name": "Unnamed fault segment", "coords": [[96.902, -0.052], [96.916, 0.312], [96.395, 1.214], [95.6, 1.947], [94.804, 2.276]]}, {"name": "Unnamed fault segment", "coords": [[99.578, -3.791], [98.834, -2.889], [98.393, -2.296], [97.842, -1.709], [97.478, -0.849], [96.902, -0.052]]}, {"name": "Unnamed fault segment", "coords": [[100.971, -5.576], [100.169, -4.451], [99.704, -4.064], [99.578, -3.791]]}, {"name": "Unnamed fault segment", "coords": [[104.999, -8.24], [103.884, -7.807], [103.378, -7.657], [102.879, -7.464], [102.521, -7.287], [102.184, -7.0], [101.972, -6.705], [101.782, -6.517], [101.456, -6.388], [100.971, -5.576]]}, {"name": "Unnamed fault segment", "coords": [[113.558, -10.937], [111.338, -10.471], [110.617, -10.371], [108.886, -10.389], [108.567, -10.425], [106.346, -9.228], [105.267, -8.341], [104.999, -8.24]]}, {"name": "Unnamed fault segment", "coords": [[119.542, -11.322], [117.667, -11.35], [117.182, -11.415], [115.812, -11.29], [113.558, -10.937]]}, {"name": "Unnamed fault segment", "coords": [[127.535, -9.308], [125.35, -10.007], [124.457, -10.601], [123.661, -11.008], [123.411, -11.032], [122.723, -11.412], [121.621, -12.112], [121.331, -12.185], [120.979, -12.204], [120.148, -11.588], [119.542, -11.322]]}, {"name": "Unnamed fault segment", "coords": [[133.45, -6.041], [132.76, -6.936], [131.848, -7.915], [131.176, -8.485], [130.564, -8.694], [129.6, -8.922], [128.216, -9.09], [127.535, -9.308]]}, {"name": "Unnamed fault segment", "coords": [[124.28, 15.207], [124.681, 14.922], [124.966, 14.59], [125.081, 14.406], [125.344, 13.768], [125.407, 13.497], [125.615, 13.094], [125.676, 12.851], [126.028, 12.303], [126.267, 11.764], [126.442, 11.05], [126.596, 10.616], [126.666, 10.497], [127.077, 9.157], [127.155, 8.721], [127.303, 8.466], [127.279, 8.004], [127.328, 7.066], [127.268, 6.818], [127.268, 6.632], [127.428, 6.092], [127.497, 6.002], [127.665, 5.614], [127.898, 5.246]]}]</script>
+<script id="data-seismicity" type="application/json">{"b_value": 1.167, "a_value": 9.651, "depth_percentiles_km": [10.0, 25.4, 35.0, 76.7, 153.7, 222.9, 567.6], "density_grid": [[-11.75, 104.25, 1], [-11.75, 108.75, 1], [-11.75, 112.75, 2], [-11.75, 113.25, 2], [-11.75, 113.75, 2], [-11.75, 114.75, 2], [-11.75, 115.75, 2], [-11.75, 116.25, 2], [-11.75, 116.75, 2], [-11.75, 117.25, 7], [-11.75, 117.75, 1], [-11.75, 118.25, 5], [-11.75, 118.75, 4], [-11.75, 119.75, 4], [-11.75, 120.25, 1], [-11.75, 121.25, 2], [-11.75, 121.75, 1], [-11.75, 123.25, 1], [-11.75, 123.75, 1], [-11.75, 124.25, 1], [-11.75, 124.75, 1], [-11.25, 110.75, 5], [-11.25, 111.25, 1], [-11.25, 111.75, 3], [-11.25, 112.25, 3], [-11.25, 112.75, 1], [-11.25, 113.75, 3], [-11.25, 115.25, 10], [-11.25, 115.75, 1], [-11.25, 116.25, 12], [-11.25, 116.75, 7], [-11.25, 117.25, 15], [-11.25, 117.75, 6], [-11.25, 118.25, 16], [-11.25, 118.75, 10], [-11.25, 119.25, 7], [-11.25, 119.75, 3], [-11.25, 120.25, 1], [-11.25, 120.75, 2], [-11.25, 121.75, 5], [-11.25, 123.25, 1], [-11.25, 123.75, 1], [-11.25, 124.25, 1], [-11.25, 129.25, 1], [-10.75, 96.25, 1], [-10.75, 102.25, 1], [-10.75, 107.25, 1], [-10.75, 107.75, 1], [-10.75, 108.25, 5], [-10.75, 108.75, 3], [-10.75, 109.75, 1], [-10.75, 110.25, 1], [-10.75, 111.75, 6], [-10.75, 112.25, 5], [-10.75, 112.75, 2], [-10.75, 113.25, 22], [-10.75, 113.75, 59], [-10.75, 114.25, 4], [-10.75, 114.75, 3], [-10.75, 115.25, 11], [-10.75, 115.75, 3], [-10.75, 116.25, 1], [-10.75, 116.75, 1], [-10.75, 117.25, 4], [-10.75, 117.75, 2], [-10.75, 118.25, 1], [-10.75, 118.75, 10], [-10.75, 119.25, 6], [-10.75, 120.25, 24], [-10.75, 120.75, 3], [-10.75, 121.25, 1], [-10.75, 121.75, 2], [-10.75, 122.75, 1], [-10.75, 123.25, 4], [-10.75, 123.75, 8], [-10.75, 124.25, 11], [-10.75, 124.75, 2], [-10.75, 126.25, 1], [-10.75, 128.25, 1], [-10.25, 105.75, 1], [-10.25, 107.25, 8], [-10.25, 107.75, 7], [-10.25, 108.25, 7], [-10.25, 108.75, 15], [-10.25, 109.25, 3], [-10.25, 109.75, 2], [-10.25, 110.75, 2], [-10.25, 111.25, 7], [-10.25, 111.75, 2], [-10.25, 112.25, 2], [-10.25, 112.75, 3], [-10.25, 113.25, 6], [-10.25, 113.75, 6], [-10.25, 114.25, 3], [-10.25, 115.75, 2], [-10.25, 116.25, 6], [-10.25, 116.75, 4], [-10.25, 117.25, 11], [-10.25, 117.75, 2], [-10.25, 118.25, 4], [-10.25, 118.75, 25], [-10.25, 119.25, 15], [-10.25, 119.75, 1], [-10.25, 120.25, 22], [-10.25, 120.75, 1], [-10.25, 121.25, 5], [-10.25, 122.25, 5], [-10.25, 122.75, 3], [-10.25, 123.25, 5], [-10.25, 123.75, 32], [-10.25, 124.25, 19], [-10.25, 124.75, 9], [-10.25, 126.75, 1], [-10.25, 127.25, 1], [-9.75, 96.75, 1], [-9.75, 106.25, 1], [-9.75, 106.75, 2], [-9.75, 107.25, 37], [-9.75, 107.75, 67], [-9.75, 108.25, 45], [-9.75, 108.75, 24], [-9.75, 109.75, 3], [-9.75, 110.25, 1], [-9.75, 110.75, 3], [-9.75, 111.25, 2], [-9.75, 111.75, 26], [-9.75, 112.25, 1], [-9.75, 112.75, 31], [-9.75, 113.25, 7], [-9.75, 113.75, 6], [-9.75, 114.25, 18], [-9.75, 114.75, 2], [-9.75, 115.25, 4], [-9.75, 115.75, 5], [-9.75, 116.25, 2], [-9.75, 116.75, 1], [-9.75, 117.25, 5], [-9.75, 117.75, 11], [-9.75, 118.25, 14], [-9.75, 118.75, 27], [-9.75, 119.25, 19], [-9.75, 119.75, 9], [-9.75, 120.25, 6], [-9.75, 120.75, 3], [-9.75, 121.75, 2], [-9.75, 122.25, 5], [-9.75, 122.75, 3], [-9.75, 123.25, 13], [-9.75, 123.75, 6], [-9.75, 124.25, 7], [-9.75, 124.75, 14], [-9.75, 125.25, 4], [-9.75, 125.75, 1], [-9.75, 126.25, 1], [-9.75, 126.75, 3], [-9.75, 127.75, 1], [-9.75, 129.75, 1], [-9.25, 97.25, 1], [-9.25, 98.25, 1], [-9.25, 105.25, 2], [-9.25, 106.25, 4], [-9.25, 106.75, 10], [-9.25, 107.25, 38], [-9.25, 107.75, 59], [-9.25, 108.25, 45], [-9.25, 108.75, 41], [-9.25, 109.25, 1], [-9.25, 109.75, 11], [-9.25, 110.25, 13], [-9.25, 110.75, 6], [-9.25, 111.25, 5], [-9.25, 111.75, 7], [-9.25, 112.25, 9], [-9.25, 112.75, 27], [-9.25, 113.25, 16], [-9.25, 113.75, 8], [-9.25, 114.25, 11], [-9.25, 114.75, 4], [-9.25, 115.25, 3], [-9.25, 115.75, 4], [-9.25, 116.25, 2], [-9.25, 116.75, 1], [-9.25, 117.25, 3], [-9.25, 117.75, 13], [-9.25, 118.25, 13], [-9.25, 118.75, 8], [-9.25, 119.25, 20], [-9.25, 119.75, 6], [-9.25, 120.25, 6], [-9.25, 120.75, 6], [-9.25, 121.25, 2], [-9.25, 121.75, 5], [-9.25, 122.25, 8], [-9.25, 122.75, 6], [-9.25, 123.25, 13], [-9.25, 123.75, 33], [-9.25, 124.25, 33], [-9.25, 124.75, 11], [-9.25, 125.25, 11], [-9.25, 125.75, 7], [-9.25, 126.25, 6], [-9.25, 126.75, 1], [-9.25, 127.25, 8], [-9.25, 128.25, 1], [-9.25, 132.25, 1], [-9.25, 138.75, 1], [-8.75, 94.75, 1], [-8.75, 95.75, 1], [-8.75, 103.75, 1], [-8.75, 105.25, 4], [-8.75, 105.75, 9], [-8.75, 106.25, 9], [-8.75, 106.75, 2], [-8.75, 107.75, 2], [-8.75, 108.25, 9], [-8.75, 108.75, 15], [-8.75, 109.25, 5], [-8.75, 109.75, 6], [-8.75, 110.25, 10], [-8.75, 110.75, 19], [-8.75, 111.25, 30], [-8.75, 111.75, 8], [-8.75, 112.25, 11], [-8.75, 112.75, 19], [-8.75, 113.25, 9], [-8.75, 113.75, 2], [-8.75, 114.25, 2], [-8.75, 114.75, 7], [-8.75, 115.25, 4], [-8.75, 115.75, 2], [-8.75, 116.25, 6], [-8.75, 116.75, 4], [-8.75, 117.25, 6], [-8.75, 117.75, 12], [-8.75, 118.25, 35], [-8.75, 118.75, 12], [-8.75, 119.25, 18], [-8.75, 119.75, 7], [-8.75, 120.25, 2], [-8.75, 120.75, 3], [-8.75, 121.25, 5], [-8.75, 121.75, 4], [-8.75, 122.25, 7], [-8.75, 122.75, 8], [-8.75, 123.25, 13], [-8.75, 123.75, 19], [-8.75, 124.25, 43], [-8.75, 124.75, 5], [-8.75, 125.25, 5], [-8.75, 125.75, 2], [-8.75, 126.25, 2], [-8.75, 126.75, 9], [-8.75, 127.25, 14], [-8.75, 127.75, 4], [-8.75, 128.25, 5], [-8.75, 128.75, 5], [-8.75, 129.25, 2], [-8.75, 129.75, 3], [-8.75, 130.25, 4], [-8.75, 130.75, 4], [-8.75, 131.25, 2], [-8.75, 134.75, 1], [-8.25, 103.75, 3], [-8.25, 104.25, 7], [-8.25, 104.75, 6], [-8.25, 105.25, 6], [-8.25, 105.75, 7], [-8.25, 106.25, 2], [-8.25, 106.75, 10], [-8.25, 107.25, 26], [-8.25, 107.75, 21], [-8.25, 108.25, 11], [-8.25, 108.75, 14], [-8.25, 109.25, 9], [-8.25, 109.75, 1], [-8.25, 110.25, 7], [-8.25, 110.75, 4], [-8.25, 111.25, 4], [-8.25, 111.75, 3], [-8.25, 112.25, 10], [-8.25, 112.75, 4], [-8.25, 113.25, 4], [-8.25, 113.75, 1], [-8.25, 114.75, 3], [-8.25, 115.25, 4], [-8.25, 115.75, 10], [-8.25, 116.25, 45], [-8.25, 116.75, 62], [-8.25, 117.25, 21], [-8.25, 117.75, 37], [-8.25, 118.25, 35], [-8.25, 118.75, 29], [-8.25, 119.25, 14], [-8.25, 119.75, 50], [-8.25, 120.25, 32], [-8.25, 120.75, 46], [-8.25, 121.25, 18], [-8.25, 121.75, 12], [-8.25, 122.25, 11], [-8.25, 122.75, 12], [-8.25, 123.25, 15], [-8.25, 123.75, 19], [-8.25, 124.25, 14], [-8.25, 124.75, 52], [-8.25, 125.25, 48], [-8.25, 125.75, 7], [-8.25, 126.75, 3], [-8.25, 127.25, 8], [-8.25, 127.75, 11], [-8.25, 128.25, 9], [-8.25, 128.75, 15], [-8.25, 129.25, 11], [-8.25, 129.75, 3], [-8.25, 130.25, 4], [-8.25, 130.75, 4], [-8.25, 134.75, 2], [-7.75, 101.25, 1], [-7.75, 101.75, 1], [-7.75, 102.25, 1], [-7.75, 102.75, 2], [-7.75, 103.25, 1], [-7.75, 103.75, 5], [-7.75, 104.25, 13], [-7.75, 104.75, 8], [-7.75, 105.75, 12], [-7.75, 106.25, 14], [-7.75, 106.75, 21], [-7.75, 107.25, 37], [-7.75, 107.75, 34], [-7.75, 108.25, 20], [-7.75, 108.75, 6], [-7.75, 109.25, 5], [-7.75, 109.75, 1], [-7.75, 110.25, 4], [-7.75, 110.75, 3], [-7.75, 111.25, 2], [-7.75, 111.75, 1], [-7.75, 112.25, 4], [-7.75, 112.75, 1], [-7.75, 113.25, 1], [-7.75, 114.25, 1], [-7.75, 115.25, 2], [-7.75, 115.75, 6], [-7.75, 116.25, 1], [-7.75, 116.75, 6], [-7.75, 117.25, 23], [-7.75, 117.75, 13], [-7.75, 118.25, 6], [-7.75, 118.75, 19], [-7.75, 119.25, 9], [-7.75, 119.75, 13], [-7.75, 120.25, 4], [-7.75, 120.75, 7], [-7.75, 121.25, 4], [-7.75, 121.75, 14], [-7.75, 122.25, 16], [-7.75, 122.75, 17], [-7.75, 123.25, 14], [-7.75, 123.75, 9], [-7.75, 124.25, 5], [-7.75, 124.75, 11], [-7.75, 125.25, 14], [-7.75, 125.75, 36], [-7.75, 126.25, 4], [-7.75, 126.75, 13], [-7.75, 127.25, 34], [-7.75, 127.75, 93], [-7.75, 128.25, 68], [-7.75, 128.75, 35], [-7.75, 129.25, 23], [-7.75, 129.75, 10], [-7.75, 130.25, 23], [-7.75, 130.75, 9], [-7.75, 132.25, 1], [-7.75, 133.25, 2], [-7.75, 135.75, 2], [-7.25, 95.75, 1], [-7.25, 101.75, 3], [-7.25, 102.25, 2], [-7.25, 102.75, 7], [-7.25, 103.25, 15], [-7.25, 103.75, 24], [-7.25, 104.25, 5], [-7.25, 104.75, 9], [-7.25, 105.25, 23], [-7.25, 105.75, 30], [-7.25, 106.25, 27], [-7.25, 106.75, 26], [-7.25, 107.25, 7], [-7.25, 107.75, 9], [-7.25, 108.25, 4], [-7.25, 108.75, 2], [-7.25, 109.25, 1], [-7.25, 109.75, 2], [-7.25, 111.25, 1], [-7.25, 111.75, 1], [-7.25, 113.75, 1], [-7.25, 114.25, 1], [-7.25, 114.75, 4], [-7.25, 115.75, 2], [-7.25, 116.25, 2], [-7.25, 116.75, 3], [-7.25, 117.25, 8], [-7.25, 117.75, 1], [-7.25, 119.25, 3], [-7.25, 119.75, 14], [-7.25, 120.25, 28], [-7.25, 120.75, 12], [-7.25, 121.25, 15], [-7.25, 121.75, 5], [-7.25, 122.25, 4], [-7.25, 122.75, 13], [-7.25, 123.25, 15], [-7.25, 123.75, 10], [-7.25, 124.25, 3], [-7.25, 124.75, 22], [-7.25, 125.25, 31], [-7.25, 125.75, 35], [-7.25, 126.25, 15], [-7.25, 126.75, 18], [-7.25, 127.25, 8], [-7.25, 127.75, 43], [-7.25, 128.25, 160], [-7.25, 128.75, 151], [-7.25, 129.25, 161], [-7.25, 129.75, 83], [-7.25, 130.25, 32], [-7.25, 130.75, 14], [-7.25, 131.25, 5], [-7.25, 131.75, 6], [-6.75, 97.75, 1], [-6.75, 100.75, 1], [-6.75, 101.25, 1], [-6.75, 101.75, 3], [-6.75, 102.25, 7], [-6.75, 102.75, 11], [-6.75, 103.25, 6], [-6.75, 103.75, 18], [-6.75, 104.25, 20], [-6.75, 104.75, 31], [-6.75, 105.25, 48], [-6.75, 105.75, 18], [-6.75, 106.25, 27], [-6.75, 106.75, 14], [-6.75, 107.25, 6], [-6.75, 107.75, 7], [-6.75, 108.25, 3], [-6.75, 109.25, 4], [-6.75, 109.75, 1], [-6.75, 113.25, 1], [-6.75, 115.75, 2], [-6.75, 116.25, 2], [-6.75, 116.75, 7], [-6.75, 117.25, 3], [-6.75, 117.75, 1], [-6.75, 120.75, 3], [-6.75, 122.75, 2], [-6.75, 123.25, 6], [-6.75, 123.75, 1], [-6.75, 124.25, 2], [-6.75, 124.75, 5], [-6.75, 125.25, 29], [-6.75, 125.75, 6], [-6.75, 126.25, 1], [-6.75, 126.75, 13], [-6.75, 127.25, 16], [-6.75, 127.75, 17], [-6.75, 128.25, 32], [-6.75, 128.75, 21], [-6.75, 129.25, 105], [-6.75, 129.75, 235], [-6.75, 130.25, 115], [-6.75, 130.75, 42], [-6.75, 131.25, 22], [-6.75, 131.75, 16], [-6.75, 132.25, 12], [-6.75, 132.75, 4], [-6.75, 133.25, 1], [-6.25, 95.75, 1], [-6.25, 100.25, 1], [-6.25, 100.75, 1], [-6.25, 101.75, 3], [-6.25, 102.25, 8], [-6.25, 102.75, 11], [-6.25, 103.25, 16], [-6.25, 103.75, 87], [-6.25, 104.25, 38], [-6.25, 104.75, 31], [-6.25, 105.25, 28], [-6.25, 105.75, 5], [-6.25, 106.25, 8], [-6.25, 106.75, 6], [-6.25, 107.25, 3], [-6.25, 111.75, 4], [-6.25, 112.25, 3], [-6.25, 112.75, 8], [-6.25, 113.25, 19], [-6.25, 113.75, 2], [-6.25, 114.25, 2], [-6.25, 120.75, 1], [-6.25, 122.25, 6], [-6.25, 122.75, 8], [-6.25, 123.25, 1], [-6.25, 123.75, 4], [-6.25, 124.25, 3], [-6.25, 124.75, 2], [-6.25, 125.25, 6], [-6.25, 125.75, 3], [-6.25, 126.25, 2], [-6.25, 126.75, 3], [-6.25, 127.25, 3], [-6.25, 127.75, 17], [-6.25, 128.25, 21], [-6.25, 128.75, 23], [-6.25, 129.25, 36], [-6.25, 129.75, 106], [-6.25, 130.25, 228], [-6.25, 130.75, 69], [-6.25, 131.25, 34], [-6.25, 131.75, 11], [-6.25, 132.25, 2], [-6.25, 132.75, 4], [-6.25, 133.25, 3], [-6.25, 133.75, 2], [-6.25, 141.75, 2], [-5.75, 100.75, 1], [-5.75, 101.25, 7], [-5.75, 101.75, 30], [-5.75, 102.25, 27], [-5.75, 102.75, 62], [-5.75, 103.25, 34], [-5.75, 103.75, 35], [-5.75, 104.25, 18], [-5.75, 104.75, 13], [-5.75, 105.25, 22], [-5.75, 105.75, 15], [-5.75, 106.25, 3], [-5.75, 106.75, 1], [-5.75, 107.25, 2], [-5.75, 107.75, 1], [-5.75, 109.25, 1], [-5.75, 110.25, 13], [-5.75, 110.75, 8], [-5.75, 111.25, 1], [-5.75, 115.75, 1], [-5.75, 117.75, 1], [-5.75, 119.75, 1], [-5.75, 120.75, 1], [-5.75, 122.25, 7], [-5.75, 122.75, 4], [-5.75, 123.25, 2], [-5.75, 124.25, 2], [-5.75, 124.75, 2], [-5.75, 125.25, 5], [-5.75, 125.75, 1], [-5.75, 126.25, 1], [-5.75, 126.75, 2], [-5.75, 127.25, 5], [-5.75, 127.75, 6], [-5.75, 128.25, 10], [-5.75, 128.75, 22], [-5.75, 129.25, 8], [-5.75, 129.75, 19], [-5.75, 130.25, 38], [-5.75, 130.75, 57], [-5.75, 131.25, 32], [-5.75, 131.75, 7], [-5.75, 132.25, 4], [-5.75, 132.75, 2], [-5.75, 133.25, 5], [-5.75, 133.75, 25], [-5.75, 134.25, 1], [-5.75, 141.25, 3], [-5.75, 141.75, 7], [-5.25, 97.75, 1], [-5.25, 100.25, 1], [-5.25, 100.75, 6], [-5.25, 101.25, 8], [-5.25, 101.75, 24], [-5.25, 102.25, 84], [-5.25, 102.75, 98], [-5.25, 103.25, 18], [-5.25, 103.75, 11], [-5.25, 104.25, 6], [-5.25, 104.75, 9], [-5.25, 105.25, 1], [-5.25, 105.75, 1], [-5.25, 106.75, 1], [-5.25, 108.25, 2], [-5.25, 118.75, 1], [-5.25, 122.25, 1], [-5.25, 122.75, 1], [-5.25, 123.25, 4], [-5.25, 123.75, 4], [-5.25, 124.25, 1], [-5.25, 125.25, 2], [-5.25, 125.75, 15], [-5.25, 126.25, 1], [-5.25, 127.25, 1], [-5.25, 127.75, 2], [-5.25, 128.25, 6], [-5.25, 128.75, 3], [-5.25, 129.25, 20], [-5.25, 129.75, 19], [-5.25, 130.25, 8], [-5.25, 130.75, 16], [-5.25, 131.25, 14], [-5.25, 131.75, 13], [-5.25, 132.25, 6], [-5.25, 132.75, 2], [-5.25, 133.25, 2], [-5.25, 133.75, 46], [-5.25, 134.25, 21], [-5.25, 139.75, 2], [-5.25, 140.25, 9], [-5.25, 140.75, 5], [-5.25, 141.25, 2], [-5.25, 141.75, 6], [-4.75, 94.25, 11], [-4.75, 94.75, 2], [-4.75, 99.75, 1], [-4.75, 100.75, 10], [-4.75, 101.25, 12], [-4.75, 101.75, 51], [-4.75, 102.25, 82], [-4.75, 102.75, 111], [-4.75, 103.25, 52], [-4.75, 103.75, 8], [-4.75, 104.25, 1], [-4.75, 105.25, 1], [-4.75, 105.75, 1], [-4.75, 108.25, 2], [-4.75, 118.25, 1], [-4.75, 122.75, 2], [-4.75, 123.25, 1], [-4.75, 123.75, 8], [-4.75, 124.25, 9], [-4.75, 125.25, 9], [-4.75, 125.75, 5], [-4.75, 126.25, 2], [-4.75, 126.75, 12], [-4.75, 127.25, 1], [-4.75, 128.25, 5], [-4.75, 128.75, 4], [-4.75, 129.25, 14], [-4.75, 129.75, 23], [-4.75, 130.25, 6], [-4.75, 130.75, 11], [-4.75, 131.25, 3], [-4.75, 131.75, 3], [-4.75, 132.25, 3], [-4.75, 132.75, 4], [-4.75, 133.25, 6], [-4.75, 133.75, 69], [-4.75, 134.25, 24], [-4.75, 134.75, 3], [-4.75, 136.75, 1], [-4.75, 137.25, 4], [-4.75, 137.75, 5], [-4.75, 138.25, 10], [-4.75, 138.75, 8], [-4.75, 139.25, 18], [-4.75, 139.75, 10], [-4.75, 140.25, 3], [-4.75, 141.25, 1], [-4.75, 141.75, 1], [-4.25, 94.25, 2], [-4.25, 98.75, 1], [-4.25, 100.25, 4], [-4.25, 100.75, 20], [-4.25, 101.25, 76], [-4.25, 101.75, 44], [-4.25, 102.25, 104], [-4.25, 102.75, 48], [-4.25, 103.25, 5], [-4.25, 103.75, 4], [-4.25, 104.75, 1], [-4.25, 106.75, 1], [-4.25, 121.25, 1], [-4.25, 121.75, 5], [-4.25, 122.75, 7], [-4.25, 123.25, 16], [-4.25, 123.75, 2], [-4.25, 124.25, 2], [-4.25, 124.75, 1], [-4.25, 125.25, 3], [-4.25, 125.75, 4], [-4.25, 126.25, 6], [-4.25, 127.25, 17], [-4.25, 127.75, 11], [-4.25, 128.25, 6], [-4.25, 128.75, 19], [-4.25, 129.25, 30], [-4.25, 129.75, 64], [-4.25, 130.25, 3], [-4.25, 130.75, 1], [-4.25, 131.25, 6], [-4.25, 131.75, 3], [-4.25, 132.25, 1], [-4.25, 132.75, 3], [-4.25, 133.25, 7], [-4.25, 133.75, 23], [-4.25, 134.25, 14], [-4.25, 134.75, 12], [-4.25, 135.25, 12], [-4.25, 135.75, 6], [-4.25, 136.25, 4], [-4.25, 136.75, 6], [-4.25, 137.25, 8], [-4.25, 137.75, 4], [-4.25, 138.25, 5], [-4.25, 138.75, 8], [-4.25, 139.25, 10], [-4.25, 139.75, 6], [-4.25, 140.25, 2], [-4.25, 140.75, 4], [-4.25, 141.25, 1], [-4.25, 141.75, 9], [-3.75, 98.75, 1], [-3.75, 99.25, 3], [-3.75, 99.75, 36], [-3.75, 100.25, 16], [-3.75, 100.75, 72], [-3.75, 101.25, 31], [-3.75, 101.75, 39], [-3.75, 102.25, 11], [-3.75, 102.75, 2], [-3.75, 103.25, 3], [-3.75, 103.75, 2], [-3.75, 104.75, 1], [-3.75, 118.25, 1], [-3.75, 119.25, 3], [-3.75, 120.25, 1], [-3.75, 122.75, 4], [-3.75, 123.25, 6], [-3.75, 126.25, 7], [-3.75, 126.75, 4], [-3.75, 127.25, 24], [-3.75, 127.75, 17], [-3.75, 128.25, 13], [-3.75, 128.75, 25], [-3.75, 129.25, 14], [-3.75, 129.75, 13], [-3.75, 130.25, 4], [-3.75, 130.75, 6], [-3.75, 131.25, 46], [-3.75, 131.75, 6], [-3.75, 133.25, 3], [-3.75, 133.75, 5], [-3.75, 134.25, 11], [-3.75, 134.75, 28], [-3.75, 135.25, 67], [-3.75, 135.75, 32], [-3.75, 136.25, 7], [-3.75, 136.75, 3], [-3.75, 137.25, 3], [-3.75, 137.75, 6], [-3.75, 138.25, 9], [-3.75, 138.75, 10], [-3.75, 139.25, 6], [-3.75, 139.75, 20], [-3.75, 140.25, 66], [-3.75, 140.75, 6], [-3.75, 141.25, 17], [-3.75, 141.75, 12], [-3.25, 98.25, 1], [-3.25, 99.25, 4], [-3.25, 99.75, 16], [-3.25, 100.25, 73], [-3.25, 100.75, 49], [-3.25, 101.25, 49], [-3.25, 101.75, 26], [-3.25, 102.25, 11], [-3.25, 102.75, 2], [-3.25, 104.25, 1], [-3.25, 104.75, 1], [-3.25, 118.75, 4], [-3.25, 119.25, 1], [-3.25, 119.75, 2], [-3.25, 123.25, 3], [-3.25, 125.75, 2], [-3.25, 126.25, 8], [-3.25, 126.75, 7], [-3.25, 127.25, 23], [-3.25, 127.75, 13], [-3.25, 128.25, 11], [-3.25, 128.75, 13], [-3.25, 129.25, 24], [-3.25, 129.75, 43], [-3.25, 130.25, 37], [-3.25, 130.75, 59], [-3.25, 131.25, 24], [-3.25, 131.75, 4], [-3.25, 133.25, 1], [-3.25, 134.25, 9], [-3.25, 134.75, 10], [-3.25, 135.25, 29], [-3.25, 135.75, 24], [-3.25, 136.25, 18], [-3.25, 136.75, 13], [-3.25, 137.25, 7], [-3.25, 137.75, 5], [-3.25, 138.25, 9], [-3.25, 138.75, 13], [-3.25, 139.25, 23], [-3.25, 139.75, 50], [-3.25, 140.25, 10], [-3.25, 140.75, 15], [-3.25, 141.25, 12], [-3.25, 141.75, 15], [-2.75, 99.25, 5], [-2.75, 99.75, 24], [-2.75, 100.25, 54], [-2.75, 100.75, 19], [-2.75, 101.25, 56], [-2.75, 101.75, 7], [-2.75, 102.25, 10], [-2.75, 102.75, 2], [-2.75, 109.25, 1], [-2.75, 110.25, 1], [-2.75, 118.75, 5], [-2.75, 119.25, 17], [-2.75, 119.75, 5], [-2.75, 121.25, 2], [-2.75, 121.75, 14], [-2.75, 122.25, 11], [-2.75, 122.75, 3], [-2.75, 123.25, 1], [-2.75, 124.75, 1], [-2.75, 125.25, 1], [-2.75, 125.75, 2], [-2.75, 126.25, 7], [-2.75, 126.75, 16], [-2.75, 127.25, 8], [-2.75, 127.75, 23], [-2.75, 128.25, 22], [-2.75, 128.75, 17], [-2.75, 129.25, 31], [-2.75, 129.75, 57], [-2.75, 130.25, 18], [-2.75, 130.75, 1], [-2.75, 131.25, 1], [-2.75, 133.75, 1], [-2.75, 134.25, 14], [-2.75, 134.75, 4], [-2.75, 135.25, 1], [-2.75, 136.25, 8], [-2.75, 136.75, 9], [-2.75, 137.25, 3], [-2.75, 137.75, 2], [-2.75, 138.25, 65], [-2.75, 138.75, 80], [-2.75, 139.25, 86], [-2.75, 139.75, 22], [-2.75, 140.25, 20], [-2.75, 140.75, 23], [-2.75, 141.25, 31], [-2.75, 141.75, 45], [-2.25, 98.75, 3], [-2.25, 99.25, 22], [-2.25, 99.75, 63], [-2.25, 100.25, 32], [-2.25, 100.75, 35], [-2.25, 101.25, 3], [-2.25, 101.75, 4], [-2.25, 102.25, 9], [-2.25, 102.75, 1], [-2.25, 103.75, 1], [-2.25, 119.25, 9], [-2.25, 119.75, 1], [-2.25, 120.25, 1], [-2.25, 120.75, 7], [-2.25, 121.25, 4], [-2.25, 121.75, 3], [-2.25, 122.25, 1], [-2.25, 122.75, 5], [-2.25, 123.25, 1], [-2.25, 123.75, 1], [-2.25, 125.25, 6], [-2.25, 125.75, 4], [-2.25, 126.75, 2], [-2.25, 127.25, 5], [-2.25, 127.75, 5], [-2.25, 128.25, 14], [-2.25, 128.75, 4], [-2.25, 129.25, 1], [-2.25, 133.25, 9], [-2.25, 133.75, 17], [-2.25, 134.25, 9], [-2.25, 134.75, 3], [-2.25, 136.25, 2], [-2.25, 136.75, 21], [-2.25, 137.25, 2], [-2.25, 137.75, 3], [-2.25, 138.25, 43], [-2.25, 138.75, 49], [-2.25, 139.25, 45], [-2.25, 139.75, 18], [-2.25, 140.25, 33], [-2.25, 140.75, 35], [-2.25, 141.25, 6], [-2.25, 141.75, 4], [-1.75, 98.75, 6], [-1.75, 99.25, 58], [-1.75, 99.75, 196], [-1.75, 100.25, 47], [-1.75, 100.75, 13], [-1.75, 101.25, 4], [-1.75, 102.75, 1], [-1.75, 115.75, 1], [-1.75, 117.75, 1], [-1.75, 118.75, 2], [-1.75, 119.25, 3], [-1.75, 119.75, 5], [-1.75, 120.25, 23], [-1.75, 120.75, 8], [-1.75, 121.25, 3], [-1.75, 122.25, 2], [-1.75, 122.75, 25], [-1.75, 123.25, 9], [-1.75, 123.75, 3], [-1.75, 124.75, 2], [-1.75, 125.25, 3], [-1.75, 125.75, 3], [-1.75, 126.25, 11], [-1.75, 126.75, 4], [-1.75, 127.25, 5], [-1.75, 127.75, 8], [-1.75, 128.25, 11], [-1.75, 128.75, 6], [-1.75, 132.25, 1], [-1.75, 133.25, 8], [-1.75, 133.75, 18], [-1.75, 134.25, 72], [-1.75, 134.75, 3], [-1.75, 135.25, 2], [-1.75, 135.75, 4], [-1.75, 136.25, 11], [-1.75, 136.75, 5], [-1.75, 137.25, 6], [-1.75, 138.25, 4], [-1.75, 138.75, 32], [-1.75, 139.25, 16], [-1.75, 139.75, 3], [-1.75, 140.25, 2], [-1.75, 140.75, 14], [-1.25, 97.25, 4], [-1.25, 97.75, 1], [-1.25, 98.25, 4], [-1.25, 98.75, 16], [-1.25, 99.25, 33], [-1.25, 99.75, 30], [-1.25, 100.25, 5], [-1.25, 100.75, 5], [-1.25, 101.25, 1], [-1.25, 101.75, 3], [-1.25, 119.25, 5], [-1.25, 119.75, 19], [-1.25, 120.25, 58], [-1.25, 120.75, 33], [-1.25, 121.25, 4], [-1.25, 121.75, 3], [-1.25, 123.25, 27], [-1.25, 123.75, 32], [-1.25, 124.25, 3], [-1.25, 126.25, 10], [-1.25, 126.75, 29], [-1.25, 127.25, 50], [-1.25, 127.75, 23], [-1.25, 128.75, 6], [-1.25, 129.25, 13], [-1.25, 129.75, 1], [-1.25, 130.25, 1], [-1.25, 130.75, 1], [-1.25, 131.25, 1], [-1.25, 131.75, 1], [-1.25, 132.25, 1], [-1.25, 132.75, 1], [-1.25, 133.25, 3], [-1.25, 133.75, 9], [-1.25, 134.25, 16], [-1.25, 134.75, 2], [-1.25, 135.25, 1], [-1.25, 136.75, 8], [-1.25, 137.25, 7], [-1.25, 137.75, 6], [-1.25, 138.25, 8], [-1.25, 138.75, 2], [-0.75, 96.25, 1], [-0.75, 96.75, 2], [-0.75, 97.25, 4], [-0.75, 97.75, 15], [-0.75, 98.25, 9], [-0.75, 98.75, 19], [-0.75, 99.25, 8], [-0.75, 99.75, 11], [-0.75, 100.25, 12], [-0.75, 100.75, 9], [-0.75, 101.25, 2], [-0.75, 119.75, 19], [-0.75, 120.25, 9], [-0.75, 120.75, 5], [-0.75, 121.25, 3], [-0.75, 121.75, 28], [-0.75, 122.25, 24], [-0.75, 122.75, 9], [-0.75, 123.25, 23], [-0.75, 123.75, 11], [-0.75, 124.25, 2], [-0.75, 124.75, 2], [-0.75, 125.25, 1], [-0.75, 126.25, 1], [-0.75, 126.75, 31], [-0.75, 127.25, 28], [-0.75, 127.75, 57], [-0.75, 128.25, 20], [-0.75, 128.75, 3], [-0.75, 129.75, 3], [-0.75, 130.25, 4], [-0.75, 131.25, 10], [-0.75, 131.75, 8], [-0.75, 132.25, 3], [-0.75, 132.75, 34], [-0.75, 133.25, 75], [-0.75, 133.75, 30], [-0.75, 134.25, 13], [-0.75, 134.75, 1], [-0.75, 135.25, 5], [-0.75, 135.75, 9], [-0.75, 136.25, 1], [-0.75, 136.75, 1], [-0.75, 137.25, 5], [-0.75, 137.75, 1], [-0.25, 96.75, 15], [-0.25, 97.25, 20], [-0.25, 97.75, 11], [-0.25, 98.25, 17], [-0.25, 98.75, 15], [-0.25, 99.25, 15], [-0.25, 99.75, 6], [-0.25, 100.25, 2], [-0.25, 100.75, 4], [-0.25, 101.25, 2], [-0.25, 111.75, 1], [-0.25, 119.75, 18], [-0.25, 120.25, 8], [-0.25, 120.75, 1], [-0.25, 121.75, 3], [-0.25, 122.25, 4], [-0.25, 122.75, 47], [-0.25, 123.25, 77], [-0.25, 123.75, 42], [-0.25, 124.25, 72], [-0.25, 124.75, 69], [-0.25, 125.25, 103], [-0.25, 125.75, 26], [-0.25, 126.25, 4], [-0.25, 126.75, 12], [-0.25, 127.25, 7], [-0.25, 127.75, 12], [-0.25, 128.75, 1], [-0.25, 129.25, 2], [-0.25, 129.75, 9], [-0.25, 130.25, 4], [-0.25, 130.75, 2], [-0.25, 131.75, 11], [-0.25, 132.25, 28], [-0.25, 132.75, 68], [-0.25, 133.25, 16], [-0.25, 133.75, 2], [-0.25, 134.25, 2], [-0.25, 134.75, 3], [-0.25, 135.25, 2], [-0.25, 135.75, 6], [-0.25, 136.75, 1], [-0.25, 138.25, 1], [0.25, 96.25, 8], [0.25, 96.75, 61], [0.25, 97.25, 68], [0.25, 97.75, 71], [0.25, 98.25, 44], [0.25, 98.75, 38], [0.25, 99.25, 3], [0.25, 99.75, 9], [0.25, 100.25, 12], [0.25, 100.75, 1], [0.25, 101.75, 1], [0.25, 119.25, 1], [0.25, 119.75, 18], [0.25, 120.25, 13], [0.25, 120.75, 13], [0.25, 121.25, 5], [0.25, 121.75, 19], [0.25, 122.25, 52], [0.25, 122.75, 11], [0.25, 123.25, 53], [0.25, 123.75, 77], [0.25, 124.25, 21], [0.25, 124.75, 8], [0.25, 125.25, 30], [0.25, 125.75, 25], [0.25, 126.25, 149], [0.25, 126.75, 35], [0.25, 127.25, 16], [0.25, 127.75, 2], [0.25, 128.25, 1], [0.25, 128.75, 1], [0.25, 129.25, 1], [0.25, 129.75, 7], [0.25, 130.25, 1], [0.25, 132.75, 1], [0.25, 133.25, 1], [0.25, 133.75, 2], [0.75, 95.75, 2], [0.75, 96.25, 2], [0.75, 96.75, 13], [0.75, 97.25, 130], [0.75, 97.75, 32], [0.75, 98.25, 20], [0.75, 98.75, 30], [0.75, 99.25, 5], [0.75, 99.75, 12], [0.75, 100.25, 8], [0.75, 100.75, 1], [0.75, 101.25, 1], [0.75, 108.75, 1], [0.75, 118.25, 2], [0.75, 118.75, 1], [0.75, 119.25, 1], [0.75, 119.75, 8], [0.75, 120.25, 10], [0.75, 120.75, 11], [0.75, 121.25, 11], [0.75, 121.75, 14], [0.75, 122.25, 16], [0.75, 122.75, 9], [0.75, 123.25, 9], [0.75, 123.75, 13], [0.75, 124.25, 6], [0.75, 124.75, 13], [0.75, 125.25, 32], [0.75, 125.75, 35], [0.75, 126.25, 165], [0.75, 126.75, 45], [0.75, 127.25, 20], [0.75, 127.75, 13], [0.75, 128.25, 1], [0.75, 128.75, 3], [0.75, 129.25, 2], [0.75, 131.75, 1], [0.75, 132.75, 1], [0.75, 133.75, 1], [0.75, 134.25, 1], [0.75, 135.25, 1], [1.25, 95.25, 2], [1.25, 95.75, 5], [1.25, 96.75, 34], [1.25, 97.25, 479], [1.25, 97.75, 12], [1.25, 98.25, 6], [1.25, 98.75, 26], [1.25, 99.25, 11], [1.25, 99.75, 7], [1.25, 100.25, 4], [1.25, 101.25, 1], [1.25, 118.25, 2], [1.25, 118.75, 1], [1.25, 119.75, 2], [1.25, 120.25, 12], [1.25, 120.75, 14], [1.25, 121.25, 8], [1.25, 121.75, 15], [1.25, 122.25, 26], [1.25, 122.75, 22], [1.25, 123.25, 16], [1.25, 123.75, 6], [1.25, 124.25, 11], [1.25, 124.75, 11], [1.25, 125.25, 11], [1.25, 125.75, 43], [1.25, 126.25, 311], [1.25, 126.75, 97], [1.25, 127.25, 81], [1.25, 127.75, 26], [1.25, 128.25, 40], [1.25, 128.75, 10], [1.25, 130.25, 2], [1.25, 132.25, 1], [1.25, 132.75, 12], [1.25, 133.25, 1], [1.75, 94.25, 5], [1.75, 95.25, 3], [1.75, 95.75, 2], [1.75, 96.25, 5], [1.75, 96.75, 74], [1.75, 97.25, 82], [1.75, 97.75, 49], [1.75, 98.25, 3], [1.75, 98.75, 14], [1.75, 99.25, 39], [1.75, 99.75, 13], [1.75, 116.25, 1], [1.75, 118.25, 2], [1.75, 120.25, 2], [1.75, 120.75, 1], [1.75, 121.75, 7], [1.75, 122.25, 2], [1.75, 122.75, 9], [1.75, 123.25, 2], [1.75, 123.75, 3], [1.75, 124.25, 11], [1.75, 124.75, 14], [1.75, 125.25, 8], [1.75, 125.75, 19], [1.75, 126.25, 230], [1.75, 126.75, 152], [1.75, 127.25, 165], [1.75, 127.75, 51], [1.75, 128.25, 35], [1.75, 128.75, 32], [1.75, 129.25, 4], [1.75, 132.75, 9], [2.25, 94.25, 1], [2.25, 94.75, 8], [2.25, 95.25, 18], [2.25, 95.75, 34], [2.25, 96.25, 162], [2.25, 96.75, 103], [2.25, 97.25, 25], [2.25, 97.75, 19], [2.25, 98.25, 8], [2.25, 98.75, 13], [2.25, 99.25, 13], [2.25, 116.75, 1], [2.25, 117.75, 1], [2.25, 118.75, 1], [2.25, 120.75, 2], [2.25, 121.25, 4], [2.25, 121.75, 6], [2.25, 122.25, 3], [2.25, 122.75, 2], [2.25, 123.25, 1], [2.25, 123.75, 1], [2.25, 124.25, 5], [2.25, 124.75, 7], [2.25, 125.25, 4], [2.25, 125.75, 11], [2.25, 126.25, 28], [2.25, 126.75, 197], [2.25, 127.25, 63], [2.25, 127.75, 20], [2.25, 128.25, 82], [2.25, 128.75, 94], [2.25, 129.25, 16], [2.25, 132.75, 1], [2.25, 133.25, 1], [2.75, 94.25, 35], [2.75, 94.75, 14], [2.75, 95.25, 42], [2.75, 95.75, 152], [2.75, 96.25, 90], [2.75, 96.75, 11], [2.75, 97.25, 12], [2.75, 97.75, 5], [2.75, 98.25, 2], [2.75, 98.75, 6], [2.75, 99.25, 9], [2.75, 117.75, 1], [2.75, 121.75, 1], [2.75, 122.25, 7], [2.75, 122.75, 1], [2.75, 123.25, 1], [2.75, 123.75, 3], [2.75, 124.25, 6], [2.75, 124.75, 6], [2.75, 125.25, 8], [2.75, 125.75, 27], [2.75, 126.25, 35], [2.75, 126.75, 149], [2.75, 127.25, 119], [2.75, 127.75, 21], [2.75, 128.25, 119], [2.75, 128.75, 108], [2.75, 129.25, 7], [2.75, 132.25, 1], [2.75, 132.75, 1], [2.75, 133.25, 4], [3.25, 94.25, 17], [3.25, 94.75, 6], [3.25, 95.25, 8], [3.25, 95.75, 16], [3.25, 96.25, 23], [3.25, 96.75, 8], [3.25, 97.25, 5], [3.25, 97.75, 8], [3.25, 98.25, 7], [3.25, 98.75, 3], [3.25, 99.25, 2], [3.25, 117.75, 1], [3.25, 122.25, 8], [3.25, 122.75, 17], [3.25, 123.25, 3], [3.25, 123.75, 3], [3.25, 124.25, 3], [3.25, 124.75, 2], [3.25, 125.25, 8], [3.25, 125.75, 25], [3.25, 126.25, 28], [3.25, 126.75, 126], [3.25, 127.25, 52], [3.25, 127.75, 24], [3.25, 128.25, 60], [3.25, 128.75, 18], [3.25, 129.25, 1], [3.25, 132.25, 1], [3.25, 132.75, 2], [3.75, 94.25, 15], [3.75, 94.75, 6], [3.75, 95.25, 13], [3.75, 95.75, 41], [3.75, 96.25, 15], [3.75, 96.75, 7], [3.75, 97.25, 9], [3.75, 97.75, 7], [3.75, 99.25, 1], [3.75, 113.75, 1], [3.75, 117.75, 6], [3.75, 118.75, 1], [3.75, 122.25, 13], [3.75, 122.75, 13], [3.75, 123.25, 7], [3.75, 124.25, 1], [3.75, 124.75, 5], [3.75, 125.25, 9], [3.75, 125.75, 32], [3.75, 126.25, 105], [3.75, 126.75, 385], [3.75, 127.25, 37], [3.75, 127.75, 24], [3.75, 128.25, 46], [3.75, 128.75, 47], [3.75, 132.75, 1], [4.25, 94.25, 8], [4.25, 94.75, 18], [4.25, 95.25, 13], [4.25, 95.75, 16], [4.25, 96.25, 20], [4.25, 96.75, 19], [4.25, 97.25, 5], [4.25, 97.75, 6], [4.25, 115.75, 1], [4.25, 122.25, 3], [4.25, 122.75, 13], [4.25, 123.25, 9], [4.25, 123.75, 1], [4.25, 124.25, 2], [4.25, 124.75, 18], [4.25, 125.25, 8], [4.25, 125.75, 37], [4.25, 126.25, 67], [4.25, 126.75, 177], [4.25, 127.25, 13], [4.25, 127.75, 27], [4.25, 128.25, 36], [4.25, 128.75, 2], [4.25, 129.25, 1], [4.25, 132.75, 2], [4.25, 138.25, 1], [4.75, 94.25, 23], [4.75, 94.75, 87], [4.75, 95.25, 87], [4.75, 95.75, 20], [4.75, 96.25, 55], [4.75, 96.75, 15], [4.75, 97.25, 2], [4.75, 97.75, 6], [4.75, 118.25, 2], [4.75, 118.75, 2], [4.75, 119.75, 1], [4.75, 120.75, 1], [4.75, 122.75, 3], [4.75, 123.25, 11], [4.75, 123.75, 3], [4.75, 124.25, 5], [4.75, 124.75, 9], [4.75, 125.25, 52], [4.75, 125.75, 38], [4.75, 126.25, 41], [4.75, 126.75, 48], [4.75, 127.25, 36], [4.75, 127.75, 59], [4.75, 128.25, 5], [4.75, 128.75, 1], [4.75, 132.25, 1], [4.75, 140.75, 1], [5.25, 94.25, 169], [5.25, 94.75, 110], [5.25, 95.25, 5], [5.25, 95.75, 15], [5.25, 96.25, 18], [5.25, 97.25, 3], [5.25, 97.75, 2], [5.25, 120.75, 1], [5.25, 121.75, 2], [5.25, 123.25, 5], [5.25, 123.75, 10], [5.25, 124.25, 8], [5.25, 124.75, 12], [5.25, 125.25, 47], [5.25, 125.75, 44], [5.25, 126.25, 89], [5.25, 126.75, 58], [5.25, 127.25, 50], [5.25, 127.75, 12], [5.25, 132.25, 1], [5.25, 133.25, 1], [5.75, 94.25, 20], [5.75, 94.75, 33], [5.75, 95.25, 4], [5.75, 95.75, 2], [5.75, 116.75, 1], [5.75, 119.25, 1], [5.75, 121.25, 1], [5.75, 121.75, 4], [5.75, 122.25, 1], [5.75, 123.75, 5], [5.75, 124.25, 36], [5.75, 124.75, 33], [5.75, 125.25, 34], [5.75, 125.75, 76], [5.75, 126.25, 116], [5.75, 126.75, 127], [5.75, 127.25, 101], [5.75, 127.75, 1], [5.75, 128.25, 1], [5.75, 136.75, 1], [5.75, 137.25, 1], [6.25, 94.25, 10], [6.25, 94.75, 9], [6.25, 95.25, 7], [6.25, 95.75, 2], [6.25, 115.75, 1], [6.25, 116.75, 6], [6.25, 117.25, 2], [6.25, 117.75, 1], [6.25, 119.75, 2], [6.25, 120.25, 4], [6.25, 120.75, 1], [6.25, 123.25, 5], [6.25, 123.75, 31], [6.25, 124.25, 22], [6.25, 124.75, 15], [6.25, 125.25, 22], [6.25, 125.75, 48], [6.25, 126.25, 98], [6.25, 126.75, 100], [6.25, 127.25, 63], [6.25, 127.75, 9], [6.25, 128.25, 1], [6.25, 133.25, 1], [6.25, 133.75, 5], [6.75, 94.25, 20], [6.75, 94.75, 34], [6.75, 95.25, 2], [6.75, 95.75, 1], [6.75, 116.25, 1], [6.75, 120.75, 1], [6.75, 123.25, 14], [6.75, 123.75, 72], [6.75, 124.25, 8], [6.75, 124.75, 24], [6.75, 125.25, 120], [6.75, 125.75, 14], [6.75, 126.25, 62], [6.75, 126.75, 91], [6.75, 127.25, 33], [6.75, 127.75, 2], [6.75, 130.25, 2], [6.75, 134.25, 1], [6.75, 137.25, 1], [6.75, 137.75, 2]], "top_events": [{"time": "2004-12-26T00:58:53.450Z", "latitude": 3.295, "longitude": 95.982, "depth": 30.0, "mag": 9.1, "place": "2004 Sumatra - Andaman Islands Earthquake"}, {"time": "2005-03-28T16:09:36.530Z", "latitude": 2.085, "longitude": 97.108, "depth": 30.0, "mag": 8.6, "place": "78 km WSW of Singkil, Indonesia"}, {"time": "2007-09-12T11:10:26.830Z", "latitude": -4.438, "longitude": 101.367, "depth": 34.0, "mag": 8.4, "place": "122 km SW of Bengkulu, Indonesia"}, {"time": "2007-09-12T23:49:03.720Z", "latitude": -2.625, "longitude": 100.841, "depth": 35.0, "mag": 7.9, "place": "87 km SW of Sungai Penuh, Indonesia"}, {"time": "2000-06-04T16:28:26.170Z", "latitude": -4.721, "longitude": 102.087, "depth": 33.0, "mag": 7.9, "place": "103 km S of Bengkulu, Indonesia"}, {"time": "2016-03-02T12:49:48.110Z", "latitude": -4.9521, "longitude": 94.3299, "depth": 24.0, "mag": 7.8, "place": "southwest of Sumatra, Indonesia"}, {"time": "2010-10-25T14:42:22.460Z", "latitude": -3.487, "longitude": 100.082, "depth": 20.1, "mag": 7.8, "place": "215 km SW of Sungai Penuh, Indonesia"}, {"time": "2010-04-06T22:15:01.580Z", "latitude": 2.383, "longitude": 97.048, "depth": 31.0, "mag": 7.8, "place": "75 km E of Sinabang, Indonesia"}, {"time": "2009-01-03T19:43:50.650Z", "latitude": -0.414, "longitude": 132.885, "depth": 17.0, "mag": 7.7, "place": "140 km WNW of Manokwari, Indonesia"}, {"time": "2006-07-17T08:19:26.680Z", "latitude": -9.284, "longitude": 107.419, "depth": 20.0, "mag": 7.7, "place": "226 km SSW of Singaparna, Indonesia"}, {"time": "2023-01-09T17:47:35.037Z", "latitude": -7.0586, "longitude": 130.009, "depth": 104.95, "mag": 7.6, "place": "Pulau Pulau Tanimbar, Indonesia"}, {"time": "2010-07-23T22:51:11.840Z", "latitude": 6.497, "longitude": 123.48, "depth": 578.0, "mag": 7.6, "place": "61 km W of Bantogon, Philippines"}, {"time": "2009-09-30T10:16:09.250Z", "latitude": -0.72, "longitude": 99.867, "depth": 81.0, "mag": 7.6, "place": "30 km WSW of Pariaman, Indonesia"}, {"time": "2006-01-27T16:58:53.670Z", "latitude": -5.473, "longitude": 128.131, "depth": 397.0, "mag": 7.6, "place": "196 km S of Ambon, Indonesia"}, {"time": "2002-10-10T10:50:20.570Z", "latitude": -1.757, "longitude": 134.297, "depth": 10.0, "mag": 7.6, "place": "102 km SSE of Manokwari, Indonesia"}], "n_catalog_events": 25044, "catalog_years": "2000-2024", "mag_threshold": 4.5}</script>
+<script id="data-risk" type="text/plain"></script>
+
+<script>
+/* ===================================================================
+   SEISMIC ENGINE — real data + real methods, clearly-labeled model layer
+   - Islands / faults: real geometry (Indonesian province boundaries,
+     GEM Global Active Faults Database)
+   - b-value, depth distribution, spatial density: fit from a real
+     USGS-sourced M4.5+ catalog, 2000-2024, 25,044 events
+   - Magnitude sampling: truncated Gutenberg-Richter (real statistical law)
+   - Cascading sequence: simplified ETAS branching process (Ogata 1988) —
+     the real standard model for aftershock/triggered-event clustering
+   - Rupture length scaling: Wells & Coppersmith (1994), real regression
+   - Ground motion: Boore (2003) stochastic point-source method, Brune
+     (1970) source spectrum, band-limited white noise shaped in the
+     frequency domain via FFT then inverse-FFT'd to a synthetic waveform
+   =================================================================== */
+
+// ---------- FFT (Cooley-Tukey radix-2) ----------
+function fft(re, im) {
+  const n = re.length;
+  if (n <= 1) return;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (2 * Math.PI) / len;
+    const wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let curWr = 1, curWi = 0;
+      for (let j = 0; j < len / 2; j++) {
+        const ur = re[i + j], ui = im[i + j];
+        const vr = re[i + j + len/2]*curWr - im[i + j + len/2]*curWi;
+        const vi = re[i + j + len/2]*curWi + im[i + j + len/2]*curWr;
+        re[i + j] = ur + vr; im[i + j] = ui + vi;
+        re[i + j + len/2] = ur - vr; im[i + j + len/2] = ui - vi;
+        const nwr = curWr*wr - curWi*wi, nwi = curWr*wi + curWi*wr;
+        curWr = nwr; curWi = nwi;
+      }
+    }
+  }
+}
+
+function stochasticGroundMotion(M, R_km, opts = {}) {
+  const { stressDrop = 50, beta = 3.5, rho = 2.8, kappa = 0.03, Q0 = 200, eta = 0.8, fs = 100 } = opts;
+  const N = 2048, dt = 1/fs;
+  const M0 = Math.pow(10, 1.5*M + 16.1);
+  const cornerFreq = 4.9e6 * beta * Math.pow(stressDrop / M0, 1/3);
+  const re = new Float64Array(N), im = new Float64Array(N);
+  for (let i = 0; i < N; i++) { re[i] = (Math.random()*2-1); im[i] = 0; }
+  fft(re, im);
+  const R = Math.max(R_km, 2);
+  const spectrum = new Float64Array(N/2);
+  const C = (0.55*2*0.71) / (4*Math.PI*rho*Math.pow(beta,3));
+  for (let k = 1; k < N/2; k++) {
+    const f = k / (N*dt);
+    const source = Math.pow(2*Math.PI*f, 2) * C * M0 / (1 + Math.pow(f/cornerFreq, 2));
+    const Q = Q0 * Math.pow(f, eta);
+    const path = (1/R) * Math.exp(-Math.PI*f*R/(Q*beta));
+    const site = Math.exp(-Math.PI*f*kappa);
+    spectrum[k] = source * path * site * 1e-20;
+  }
+  let rms = 0;
+  for (let i = 0; i < N; i++) rms += re[i]*re[i] + im[i]*im[i];
+  rms = Math.sqrt(rms/N) || 1;
+  for (let k = 0; k < N/2; k++) {
+    const scale = spectrum[k] / rms;
+    re[k] *= scale; im[k] *= scale;
+    re[N-1-k] = re[k]; im[N-1-k] = -im[k];
+  }
+  const ampSpectrum = Array.from(spectrum);
+  for (let i = 0; i < N; i++) im[i] = -im[i];
+  fft(re, im);
+  const out = new Float64Array(N);
+  for (let i = 0; i < N; i++) out[i] = re[i]/N;
+  const pga = Math.max(...Array.from(out).map(Math.abs));
+  return { waveform: Array.from(out), dt, pga_g: pga, cornerFreq, ampSpectrum, freqStep: 1/(N*dt) };
+}
+
+// ---------- Gutenberg-Richter magnitude sampling (real b-value) ----------
+function sampleMagnitude(bValue, Mmin, Mmax) {
+  const u = Math.random();
+  const beta = bValue * Math.LN10;
+  // inverse-CDF for truncated exponential in (M-Mmin)
+  const x = -Math.log(1 - u*(1 - Math.exp(-beta*(Mmax-Mmin)))) / beta;
+  return Mmin + Math.min(x, Mmax-Mmin);
+}
+
+// ---------- Wells & Coppersmith (1994) rupture length scaling (real regression) ----------
+function ruptureLengthKm(M) { return Math.pow(10, -2.44 + 0.59*M); }
+
+// ---------- Weighted sample from real spatial seismicity density grid ----------
+function makeSampler(densityGrid) {
+  const total = densityGrid.reduce((s,d) => s + d[2], 0);
+  const cum = [];
+  let acc = 0;
+  for (const d of densityGrid) { acc += d[2]; cum.push(acc); }
+  return function sampleLocation() {
+    const r = Math.random() * total;
+    let lo = 0, hi = cum.length - 1;
+    while (lo < hi) { const mid = (lo+hi)>>1; if (cum[mid] < r) lo = mid+1; else hi = mid; }
+    const [lat, lon] = densityGrid[lo];
+    return [lat + (Math.random()-0.5)*0.5, lon + (Math.random()-0.5)*0.5];
+  };
+}
+
+function sampleDepth(pctiles) {
+  // pctiles = [p10,p25,p50,p75,p90,p95,p99], piecewise-linear inverse CDF
+  const probs = [0.10,0.25,0.50,0.75,0.90,0.95,0.99];
+  const u = Math.random();
+  for (let i = 0; i < probs.length-1; i++) {
+    if (u <= probs[i+1]) {
+      const t = (u-probs[i])/(probs[i+1]-probs[i]);
+      return pctiles[i] + t*(pctiles[i+1]-pctiles[i]);
+    }
+  }
+  return pctiles[pctiles.length-1];
+}
+
+// ---------- ETAS-style cascading branching process ----------
+// Each event can spawn "children": expected count = k * 10^(alpha*(M-Mmin)).
+// Children's locations are offset from the parent by a distance drawn from
+// the parent's Wells & Coppersmith rupture length; times follow the
+// Omori-Utsu decay law. This is the real structure of the ETAS model
+// (Ogata, 1988), simplified for interactive use.
+function simulateCatalog({ nBackground, bValue, Mmin, Mmax, sampler, depthPctiles, k = 0.03, alpha = 1.1, cVal = 0.05, pVal = 1.1, maxGenerations = 4 }) {
+  const events = [];
+  let idCounter = 0;
+  function spawn(parent, gen) {
+    if (gen > maxGenerations) return;
+    const expectedChildren = k * Math.pow(10, alpha*(parent.mag - Mmin));
+    // Poisson sample via Knuth's algorithm
+    let nChildren = 0, Lp = Math.exp(-expectedChildren), pp = 1;
+    do { nChildren++; pp *= Math.random(); } while (pp > Lp);
+    nChildren -= 1;
+    nChildren = Math.min(nChildren, 12);
+    for (let c = 0; c < nChildren; c++) {
+      const childMag = sampleMagnitude(bValue, Mmin, Math.min(parent.mag, Mmax));
+      const rupL = ruptureLengthKm(parent.mag);
+      const ang = Math.random()*2*Math.PI;
+      const dist = Math.abs(rnorm())*rupL*1.5 + 2;
+      const dLat = (dist/111.32) * Math.sin(ang);
+      const dLon = (dist/(111.32*Math.cos(parent.lat*Math.PI/180))) * Math.cos(ang);
+      // Omori-Utsu inter-event time
+      const u = Math.random();
+      const dt_days = cVal * (Math.pow(1-u, 1/(1-pVal)) - 1);
+      const child = {
+        id: idCounter++, mag: Math.round(childMag*10)/10,
+        lat: parent.lat + dLat, lon: parent.lon + dLon,
+        depth: sampleDepth(depthPctiles),
+        t_days: parent.t_days + Math.max(dt_days, 0.001),
+        parentId: parent.id, generation: gen
+      };
+      events.push(child);
+      spawn(child, gen+1);
+    }
+  }
+  function rnorm() { // Box-Muller
+    const u1 = Math.random()||1e-9, u2 = Math.random();
+    return Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2);
+  }
+  for (let i = 0; i < nBackground; i++) {
+    const mag = sampleMagnitude(bValue, Mmin, Mmax);
+    const [lat, lon] = sampler();
+    const ev = {
+      id: idCounter++, mag: Math.round(mag*10)/10, lat, lon,
+      depth: sampleDepth(depthPctiles), t_days: Math.random()*365,
+      parentId: null, generation: 0
+    };
+    events.push(ev);
+    spawn(ev, 1);
+  }
+  events.sort((a,b) => a.t_days - b.t_days);
+  return events;
+}
+
+// ---------- Nearest fault lookup (pinpoint fault lines) ----------
+function pointToSegmentDistKm(plat, plon, alat, alon, blat, blon) {
+  // equirectangular local approx, fine for UI-level distances
+  const kx = 111.32*Math.cos(plat*Math.PI/180);
+  const px = plon*kx, py = plat*111.32;
+  const ax = alon*kx, ay = alat*111.32;
+  const bx = blon*kx, by = blat*111.32;
+  const dx = bx-ax, dy = by-ay;
+  const len2 = dx*dx+dy*dy || 1e-9;
+  let t = ((px-ax)*dx + (py-ay)*dy)/len2;
+  t = Math.max(0, Math.min(1, t));
+  const cx = ax+t*dx, cy = ay+t*dy;
+  return Math.hypot(px-cx, py-cy);
+}
+function nearestFault(lat, lon, faults) {
+  let best = null, bestD = Infinity;
+  for (const f of faults) {
+    for (let i = 0; i < f.coords.length-1; i++) {
+      const [lon1,lat1] = f.coords[i], [lon2,lat2] = f.coords[i+1];
+      const d = pointToSegmentDistKm(lat, lon, lat1, lon1, lat2, lon2);
+      if (d < bestD) { bestD = d; best = f; }
+    }
+  }
+  return { fault: best, distKm: bestD };
+}
+
+// Esteva (1970) quick-estimate attenuation (same formula used in the Sumatra
+// grid project) for fast marker coloring without running the full FFT engine
+// on every event.
+function quickPGA(M, R_km) {
+  const R = Math.max(R_km, 5);
+  const gal = 5600*Math.exp(0.8*M)/Math.pow(R+40,2);
+  return Math.min(gal/980, 1.5);
+}
+
+
+</script>
+<script>
+(function(){
+  const csvText = document.getElementById('data-csv').textContent;
+  const faults = JSON.parse(document.getElementById('data-faults').textContent);
+  const seis = JSON.parse(document.getElementById('data-seismicity').textContent);
+  const riskCsvText = document.getElementById('data-risk').textContent;
+
+  // Case-insensitive field lookup (headers can vary: "Latitude" vs "latitude", etc.)
+  function getFieldCI(row, name){
+    const key = Object.keys(row).find(k => k.trim().toLowerCase() === name.toLowerCase());
+    return key ? row[key] : undefined;
+  }
+
+  // Auto-build a square polygon per row from Latitude/Longitude/Grid_Area_km2,
+  // so a grid_data.csv upload is enough on its own -- no separate grid.geojson
+  // required. Side length is derived from the cell's area (sqrt), then
+  // converted from km to degrees (longitude degrees shrink with cos(latitude)).
+  // Falls back to a ~0.75deg-equivalent side (83.4km) if area is missing.
+  function buildGeojsonFromRows(dataRows){
+    const features = [];
+    Object.keys(dataRows).forEach(id=>{
+      const row = dataRows[id];
+      const lat = parseFloat(getFieldCI(row, 'Latitude'));
+      const lon = parseFloat(getFieldCI(row, 'Longitude'));
+      if (isNaN(lat) || isNaN(lon)) return;
+      const areaKm2 = parseFloat(getFieldCI(row, 'Grid_Area_km2'));
+      const sideKm = (!isNaN(areaKm2) && areaKm2 > 0) ? Math.sqrt(areaKm2) : 83.4;
+      const dLat = sideKm / 111.32;
+      const dLon = sideKm / (111.32 * Math.max(Math.cos(lat * Math.PI / 180), 0.01));
+      const lat0 = lat - dLat/2, lat1 = lat + dLat/2, lon0 = lon - dLon/2, lon1 = lon + dLon/2;
+      features.push({
+        type: 'Feature',
+        properties: {cell_id: id},
+        geometry: {type: 'Polygon', coordinates: [[[lon0,lat0],[lon1,lat0],[lon1,lat1],[lon0,lat1],[lon0,lat0]]]}
+      });
+    });
+    return {type:'FeatureCollection', features};
+  }
+
+  // Index parsed CSV rows by cell id, tolerant of header casing/spacing
+  // (e.g. "cell_id", "Cell_ID", "Cell ID") so any grid CSV export -- not just
+  // the exact embedded schema -- can be dropped in via the file uploader.
+  function indexByCellId(dataRows){
+    const idx = {};
+    dataRows.forEach(r=>{
+      const key = Object.keys(r).find(k => k.trim().toLowerCase().replace(/\s+/g,'_') === 'cell_id');
+      const id = key ? r[key] : null;
+      if (id !== null && id !== undefined && id !== '') idx[id] = r;
+    });
+    return idx;
+  }
+
+  const parsed = Papa.parse(csvText.trim(), {header:true, dynamicTyping:true, skipEmptyLines:true});
+  // Trust a real, pre-computed Population_Density column when the loaded CSV
+  // has one (e.g. built from Gaussian distance-decay disaggregation of real
+  // city populations, not just a flat area average) -- only fall back to
+  // Population / Grid_Area_km2 if the column is missing entirely, so an
+  // uploaded CSV without that column still renders sensibly.
+  function deriveComputedFields(dataRows){
+    Object.values(dataRows).forEach(row=>{
+      const existingDensity = parseFloat(getFieldCI(row, 'Population_Density'));
+      if (!isNaN(existingDensity)) return;
+      const pop = parseFloat(getFieldCI(row, 'Population'));
+      const area = parseFloat(getFieldCI(row, 'Grid_Area_km2'));
+      if (!isNaN(pop) && !isNaN(area) && area > 0){
+        row.Population_Density = pop / area;
+      }
+    });
+    return dataRows;
+  }
+
+  let rows = deriveComputedFields(indexByCellId(parsed.data));
+
+  // riskRows: the cascading hazard/impact/risk model, per cell, per hazard
+  // category (earthquake/tsunami/landslide/isolation). Loaded from the
+  // runtime CalculatedRisks.csv. No calculated values are embedded in this
+  // page; unavailable rows intentionally render as gray.
+  function loadRiskCsv(text){
+    const out = {};
+    const parsedRisk = Papa.parse(text.trim(), {header:true, dynamicTyping:true, skipEmptyLines:true});
+    parsedRisk.data.forEach(r=>{ if (r.cell_id) out[r.cell_id] = r; });
+    return out;
+  }
+  let riskRows = loadRiskCsv(riskCsvText);
+  let metadata = null;
+  const faultScenarioCache = {};
+  let state = {
+    activeLayer:'earthquake_risk', geoLayer:null, selectedId:null, mode:'grid',
+    activeEvent:null, eventImpact:{}, gridGeojson: buildGeojsonFromRows(rows)
+  };
+
+  // ---------------- FIELD METADATA (for legend + formatting) ----------------
+  // source:'risk' -> runtime CalculatedRisks.csv (riskRows)
+  // source:'physical' -> runtime CalculationInput.csv (rows)
+  //
+  // HAZARD_CATEGORIES drives the grouped Hazard/Impact/Risk selector in the
+  // sidebar: Hazard = likelihood of the event affecting a cell, Impact = how
+  // detrimental it would be if it did, Risk = the model's combination of
+  // the two. Each category expands into three NUMERIC_LAYERS entries below.
+  const HAZARD_CATEGORIES = [
+    {id:'earthquake', label:'Earthquake'},
+    {id:'tsunami', label:'Tsunami'},
+    {id:'landslide', label:'Landslide'},
+    {id:'isolation', label:'Isolation'},
+  ];
+  const HAZARD_TYPE_NOTE = {
+    hazard: 'likelihood of a __CAT__ event affecting this cell.',
+    impact: 'how detrimental a __CAT__ event would be to this cell if it occurred.',
+    risk: 'this model\u2019s combination of __CAT__ hazard \u00d7 impact.'
+  };
+  const NUMERIC_LAYERS = [
+    ...HAZARD_CATEGORIES.flatMap(cat => ['hazard','impact','risk'].map(type => ({
+      key: `${cat.id}_${type}`,
+      label: `${cat.label} ${type}`,
+      ramp: 'hazard',
+      source: 'risk',
+      group: cat.id,
+      type,
+      note: 'From the runtime CalculatedRisks.csv: ' + HAZARD_TYPE_NOTE[type].replace('__CAT__', cat.id) + ' Missing cells remain gray.'
+    }))),
+    {key:'combined_risk', label:'Combined risk', ramp:'hazard', source:'risk', note:'From CalculatedRisks.csv: earthquake \u00d7 tsunami \u00d7 landslide \u00d7 isolation combined into one score.'},
+    {key:'Liquefaction_Index', label:'Liquefaction index', ramp:'hazard', source:'physical', note:'Heuristic from soil class + PGA. Not site-surveyed geotechnical data.'},
+    {key:'Population_Density', label:'Population density', ramp:'pop', source:'physical', scale:'log', note:'Real 2020-census city populations, disaggregated across the grid. Log-scaled color so Jakarta-scale density doesn\u2019t wash out every other cell\u2019s gradient.'},
+    {key:'Vulnerable_Population', label:'Vulnerable population', ramp:'pop', source:'physical', note:'Population \u00d7 Indonesia\u2019s real national under-5 + 65+ share (~15%, BPS).'},
+  ];
+
+  function hazardColor(t){
+    const stops = [[0,[46,171,113]],[0.35,[217,196,66]],[0.65,[224,140,49]],[1,[196,46,46]]];
+    return interpStops(stops, t);
+  }
+  function popColor(t){
+    const stops = [[0,[30,45,60]],[0.5,[61,110,196]],[1,[226,165,61]]];
+    return interpStops(stops, t);
+  }
+  function interpStops(stops,t){
+    t = Math.max(0,Math.min(1,t));
+    for (let i=0;i<stops.length-1;i++){
+      const [t0,c0]=stops[i], [t1,c1]=stops[i+1];
+      if (t>=t0 && t<=t1){
+        const f=(t-t0)/(t1-t0||1);
+        const c=c0.map((v,idx)=>Math.round(v+(c1[idx]-v)*f));
+        return `rgb(${c[0]},${c[1]},${c[2]})`;
+      }
+    }
+    return `rgb(${stops[stops.length-1][1].join(',')})`;
+  }
+  function rampFn(name){ return name==='pop' ? popColor : hazardColor; }
+
+  // ---------------- LIVE EVENT IMPACT (grid response to a specific simulated event) ----------------
+  // Uses the event's own magnitude + distance to EVERY cell (not just distance to
+  // fault) to estimate site-specific shaking, then converts that into real,
+  // named engineering/seismology relationships:
+  //  - PGA at each cell: same Esteva (1970) attenuation used elsewhere, x the
+  //    cell's own Soil_Amplification (site response) factor
+  //  - PGA -> Modified Mercalli Intensity: Wald et al. (1999) empirical
+  //    regression (MMI = 3.66*log10(PGA_gal) - 1.66), the real published
+  //    relationship USGS ShakeMap itself is built on
+  //  - Liquefaction trigger: simplified threshold on site PGA + the cell's
+  //    existing Liquefaction_Index (not a full Seed-Idriss analysis, which
+  //    needs real borehole/water-table data)
+  //  - Landslide trigger: simplified Newmark (1965) sliding-block logic --
+  //    higher Landslide_Susceptibility lowers the critical acceleration
+  //    needed to trigger movement
+  //  - Tsunami alert: real trigger criteria (M>=7.5, depth<60km, cell in a
+  //    real high tsunami-inundation zone, within plausible travel range)
+  const DAMAGE_COLORS = {'None':'#2eab71','Light':'#d9c442','Moderate':'#e08c31','Severe':'#c0392b'};
+  function haversineKm(lat1,lon1,lat2,lon2){
+    const R=6371, toRad=x=>x*Math.PI/180;
+    const dLat=toRad(lat2-lat1), dLon=toRad(lon2-lon1);
+    const a=Math.sin(dLat/2)**2+Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+    return 2*R*Math.asin(Math.sqrt(a));
+  }
+  function damageLevelFromMMI(mmi){
+    if (mmi<5) return 'None';
+    if (mmi<6) return 'Light';
+    if (mmi<7.5) return 'Moderate';
+    return 'Severe';
+  }
+  function computeEventImpact(event){
+    const impact = {};
+    Object.keys(rows).forEach(id=>{
+      const row = rows[id];
+      let horizontalDistance;
+      if (event.fault && Array.isArray(event.fault.coords)){
+        horizontalDistance = Infinity;
+        for (let i=0; i<event.fault.coords.length-1; i++){
+          const [lon1,lat1] = event.fault.coords[i];
+          const [lon2,lat2] = event.fault.coords[i+1];
+          horizontalDistance = Math.min(
+            horizontalDistance,
+            pointToSegmentDistKm(
+              parseFloat(row.Latitude), parseFloat(row.Longitude),
+              lat1, lon1, lat2, lon2
+            )
+          );
+        }
+      }else{
+        horizontalDistance = haversineKm(
+          event.lat, event.lon, row.Latitude, row.Longitude
+        );
+      }
+      const distKm = Math.max(
+        event.fault
+          ? Math.hypot(horizontalDistance, parseFloat(event.depth)||0)
+          : horizontalDistance,
+        2
+      );
+      const basePGA = quickPGA(event.mag, distKm);
+      const soilAmp = parseFloat(row.Soil_Amplification) || 1.0;
+      const sitePGA = Math.min(basePGA*soilAmp, 1.5);
+      const pgaGal = sitePGA*980;
+      const mmi = Math.max(1, Math.min(10, 3.66*Math.log10(Math.max(pgaGal,0.1)) - 1.66));
+      const damageLevel = damageLevelFromMMI(mmi);
+      const liqIdx = parseFloat(row.Liquefaction_Index)||0;
+      const landIdx = parseFloat(row.Landslide_Susceptibility)||0;
+      const liquefactionTriggered = sitePGA>0.15 && liqIdx>0.3;
+      const criticalAccel = (1-landIdx)*0.35;
+      const landslideTriggered = sitePGA>criticalAccel && landIdx>0.2;
+      const tsunamiAlert = event.mag>=7.5 && event.depth<60 && row.Tsunami_Inundation_Zone==='High' && distKm<400;
+      const dmgFrac = {None:0, Light:0.01, Moderate:0.05, Severe:0.15}[damageLevel];
+      const affectedPop = Math.round((parseFloat(row.Population)||0) * dmgFrac);
+      impact[id] = {distKm, sitePGA, mmi, damageLevel, liquefactionTriggered, landslideTriggered, tsunamiAlert, affectedPop};
+    });
+    return impact;
+  }
+  function activateEventImpact(event){
+    state.activeEvent = event;
+    if (event.fault_id && faultScenarioCache[event.fault_id]){
+      state.eventImpact = faultScenarioCache[event.fault_id];
+    }else{
+      state.eventImpact = computeEventImpact(event);
+      if (event.fault_id) faultScenarioCache[event.fault_id] = state.eventImpact;
+    }
+    document.getElementById('impact-banner').style.display = 'flex';
+    document.getElementById('impact-banner-text').textContent = event.fault_id
+      ? `${event.fault_id} · ${event.fault_name} · M${event.mag.toFixed(1)} comparison scenario`
+      : `Live impact of M${event.mag.toFixed(1)} event · ${event.lat.toFixed(2)}, ${event.lon.toFixed(2)}`;
+    updateLegend();
+    renderGrid();
+  }
+  function clearEventImpact(){
+    state.activeEvent = null; state.eventImpact = {};
+    document.getElementById('impact-banner').style.display = 'none';
+    updateLegend();
+    renderGrid();
+  }
+
+  function datasetFor(source){ return source==='risk' ? riskRows : rows; }
+  function computeExtent(key, source, scale){
+    const vals = Object.values(datasetFor(source)).map(r=>parseFloat(r[key])).filter(v=>!isNaN(v));
+    if (!vals.length) return [0,1];
+    const t = scale==='log' ? vals.map(v=>Math.log1p(Math.max(v,0))) : vals;
+    return [Math.min(...t), Math.max(...t)];
+  }
+  function colorFor(id, layerDef){
+    const ds = datasetFor(layerDef.source);
+    const row = ds[id];
+    const v = row ? parseFloat(row[layerDef.key]) : NaN;
+    if (isNaN(v)) return '#2a3840';
+    const scale = layerDef.scale || 'linear';
+    const val = scale==='log' ? Math.log1p(Math.max(v,0)) : v;
+    const [lo,hi] = computeExtent(layerDef.key, layerDef.source, scale);
+    const t = hi>lo ? (val-lo)/(hi-lo) : 0.5;
+    return rampFn(layerDef.ramp)(t);
+  }
+
+  // ---------------- MAP ----------------
+  const map = L.map('map', {zoomControl:false, preferCanvas:true}).setView([-2.5, 118], 5);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  const baseLayers = {
+    topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {maxZoom:17, attribution:'\u00a9 OpenTopoMap, \u00a9 OpenStreetMap contributors'}),
+    street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'\u00a9 OpenStreetMap contributors'}),
+    sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Tiles \u00a9 Esri'})
+  };
+  baseLayers.topo.addTo(map);
+  let currentBase = 'topo';
+  document.getElementById('basemap-seg').addEventListener('click',(e)=>{
+    const btn = e.target.closest('button'); if(!btn) return;
+    const key = btn.dataset.base; if (key===currentBase) return;
+    map.removeLayer(baseLayers[currentBase]); baseLayers[key].addTo(map); currentBase=key;
+    document.querySelectorAll('#basemap-seg button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+
+  // Fault overlay (real GEM geometry) plus cached M7 comparison scenarios.
+  // Each clicked trace gets a stable faultline_XXX key. Its cell-by-cell map
+  // is calculated once, cached under that key, and reused on later clicks.
+  const faultLayer = L.layerGroup();
+  const faultPolylines = new Map();
+  faults.forEach((fault, index)=>{
+    fault.fault_id = `faultline_${String(index+1).padStart(3,'0')}`;
+    const middle = fault.coords[Math.floor(fault.coords.length/2)];
+    const line = L.polyline(
+      fault.coords.map(([lon,lat])=>[lat,lon]),
+      {color:'#c0392b', weight:1.3, opacity:0.8}
+    );
+    line.bindTooltip(
+      `${fault.fault_id} · ${fault.name}<br>Click for an M7.0 scenario`
+    );
+    line.on('click', ()=>{
+      faultPolylines.forEach((other, id)=>{
+        other.setStyle(
+          id===fault.fault_id
+            ? {color:'#f3c64b', weight:4, opacity:1}
+            : {color:'#c0392b', weight:1.3, opacity:0.55}
+        );
+      });
+      const event = {
+        fault_id: fault.fault_id,
+        fault_name: fault.name,
+        fault,
+        mag: 7.0,
+        depth: 20,
+        lat: middle[1],
+        lon: middle[0],
+        generation: 0,
+        parentId: null
+      };
+      activateEventImpact(event);
+      document.getElementById('panel-title').firstChild.textContent = 'Fault scenario ';
+      document.getElementById('selBadge').textContent = fault.fault_id;
+      document.getElementById('cell-content').innerHTML = `
+        <div class="src-note" style="margin-top:0;margin-bottom:8px">
+          The grid now shows only this fault's cached M7.0, 20 km-depth
+          comparison scenario. Click a grid cell for its local impact.
+        </div>
+        <div class="metric"><span class="k">FAULT ID</span><span class="v">${fault.fault_id}</span></div>
+        <div class="metric"><span class="k">FAULT NAME</span><span class="v">${fault.name}</span></div>
+        <div class="metric"><span class="k">SCENARIO</span><span class="v">M7.0 · 20 km depth</span></div>
+        <div class="metric"><span class="k">GRID CELLS</span><span class="v">${Object.keys(state.eventImpact).length.toLocaleString()}</span></div>
+        <div class="src-note">
+          Relative educational comparison, not an operational earthquake or
+          loss forecast. Distance is measured to the complete clicked trace.
+        </div>`;
+    });
+    line.addTo(faultLayer);
+    faultPolylines.set(fault.fault_id, line);
+  });
+  faultLayer.addTo(map);
+
+  const historicalLayer = L.layerGroup();
+  seis.top_events.forEach(e=>{
+    L.circleMarker([e.latitude, e.longitude], {radius:5+((e.mag-7)*3), color:'#5ee88a', weight:1.4, fill:false})
+      .bindTooltip(`M${e.mag} \u2014 ${e.place}`)
+      .addTo(historicalLayer);
+  });
+
+  document.querySelectorAll('.chip').forEach(chip=>{
+    chip.addEventListener('click', ()=>{
+      const l = chip.dataset.layer;
+      chip.classList.toggle('active');
+      const on = chip.classList.contains('active');
+      if (l==='faults'){ on ? faultLayer.addTo(map) : map.removeLayer(faultLayer); }
+      if (l==='historical'){ on ? historicalLayer.addTo(map) : map.removeLayer(historicalLayer); }
+    });
+  });
+
+  // ---------------- GRID LAYER ----------------
+  function styleFor(feature){
+    const id = feature.properties.cell_id;
+    const isSelected = id === state.selectedId;
+    const physicalRow = rows[id];
+    if (state.activeEvent){
+      if (!physicalRow) return {color: isSelected?'#f2f2f2':'#3a4952', weight:isSelected?4:1, fillColor:'#1a262c', fillOpacity:0.3};
+      const imp = state.eventImpact[id];
+      const fill = imp ? DAMAGE_COLORS[imp.damageLevel] : '#2a3840';
+      let borderColor = isSelected ? '#f2f2f2' : '#0d1418';
+      let weight = isSelected ? 4 : 1;
+      if (imp && (imp.tsunamiAlert || imp.liquefactionTriggered || imp.landslideTriggered) && !isSelected){
+        borderColor = imp.tsunamiAlert ? '#4fd1e8' : (imp.liquefactionTriggered ? '#7ea6ff' : '#c48a4a');
+        weight = 2.5;
+      }
+      return {color:borderColor, weight, fillColor:fill, fillOpacity:0.78};
+    }
+    const layerDef = NUMERIC_LAYERS.find(l=>l.key===state.activeLayer);
+    return {color:isSelected?'#f2f2f2':'#0d1418', weight:isSelected?4:1, fillColor:colorFor(id,layerDef), fillOpacity:0.72};
+  }
+
+  function fmt(v, d=2){ const n = parseFloat(v); return (v===null||v===undefined||isNaN(n)) ? '\u2014' : n.toFixed(d); }
+  function fmtInt(v){ const n = parseFloat(v); return (v===null||v===undefined||isNaN(n)) ? '\u2014' : Math.round(n).toLocaleString(); }
+  function fmtRaw(v){ return (v===null||v===undefined||v==='') ? '\u2014' : v; }
+
+  function renderGrid(){
+    if (state.geoLayer) map.removeLayer(state.geoLayer);
+    state.geoLayer = L.geoJSON(state.gridGeojson, {
+      style: styleFor,
+      onEachFeature: (feature, lyr) => {
+        const id = feature.properties.cell_id;
+        lyr.on('mouseover', ()=> lyr.setStyle({weight:2.5, color:'#e2a53d'}));
+        lyr.on('mouseout', ()=> lyr.setStyle(styleFor(feature)));
+        lyr.on('click', ()=>{
+          state.selectedId = id;
+          state.geoLayer.eachLayer(l=>l.setStyle(styleFor(l.feature)));
+          lyr.bringToFront();
+          selectCell(id);
+        });
+      }
+    }).addTo(map);
+    try{
+      const b = state.geoLayer.getBounds();
+      if (b.isValid()) map.fitBounds(b, {padding:[20,20]});
+    }catch(e){}
+    const nCells = state.gridGeojson.features.length;
+    const nRisk = Object.keys(riskRows).length;
+    document.getElementById('cellcount').textContent =
+      `${nCells} grid cells` + (nRisk ? ` \u00b7 ${nRisk} with risk model data` : ' \u00b7 no CalculatedRisks.csv loaded');
+  }
+
+  function riskBreakdownHtml(id){
+    const r = riskRows[id];
+    if (!r) return `<div class="src-note" style="margin-top:0">No CalculatedRisks.csv row for ${id} \u2014 upload a CalculatedRisks.csv to see the cascading model breakdown here.</div>`;
+    const rg = (k,d=2)=>fmt(r[k],d);
+    const driverColors = {earthquake:'#c0392b', tsunami:'#4fd1e8', landslide:'#8a6d3b', isolation:'#e2a53d'};
+    const dcolor = driverColors[r.main_driver] || '#8ea3ab';
+    const catRow = (catId, label) => `
+      <div class="metric"><span class="k">${label.toUpperCase()} \u00b7 HAZARD / IMPACT / RISK</span><span class="v">${rg(catId+'_hazard')} / ${rg(catId+'_impact')} / ${rg(catId+'_risk')}</span></div>`;
+    return `
+      <div class="metric-group-title" style="margin-top:0">Cascading risk model</div>
+      <div class="src-note" style="margin-top:0;margin-bottom:8px">Hazard = likelihood of the event; impact = how detrimental it would be; risk = the model\u2019s combination of the two.</div>
+      ${catRow('earthquake','Earthquake')}
+      ${catRow('tsunami','Tsunami')}
+      ${catRow('landslide','Landslide')}
+      ${catRow('isolation','Isolation')}
+      <div class="metric"><span class="k">COMBINED</span><span class="v" style="color:var(--amber)">${rg('combined_risk')}</span></div>
+      <div class="metric"><span class="k">EQ RANK \u2192 CASCADE RANK</span><span class="v">#${fmtInt(r.earthquake_rank)} \u2192 #${fmtInt(r.cascade_rank)}</span></div>
+      <div class="metric"><span class="k">\u0394 RANK</span><span class="v">${r.delta_rank>0?'+':''}${fmtRaw(r.delta_rank)}</span></div>
+      <div class="metric"><span class="k">P05 / MEDIAN / P95</span><span class="v">${rg('risk_p05')} / ${rg('risk_median')} / ${rg('risk_p95')}</span></div>
+      <div class="metric"><span class="k">TOP-10 PROBABILITY</span><span class="v">${rg('top_ten_probability')}</span></div>
+      <div class="metric"><span class="k">MODEL CONFIDENCE</span><span class="v">${rg('model_confidence')}</span></div>
+      <span class="flag" style="color:${dcolor};border-color:${dcolor}">MAIN DRIVER: ${(r.main_driver||'unknown').toUpperCase()}</span>
+      <div class="src-note" style="margin-top:8px">${fmtRaw(r.summary).replace(/^"|"$/g,'')}</div>
+    `;
+  }
+
+  function selectCell(id){
+    const row = rows[id];
+    document.getElementById('panel-title').firstChild.textContent = 'Selected cell ';
+    document.getElementById('selBadge').textContent = id;
+    const body = document.getElementById('cell-content');
+    if (!row && !riskRows[id]){ body.innerHTML = `<div class="cell-empty">No data for ${id}.</div>`; return; }
+    if (!row){
+      // Cell exists in an uploaded grid/risk file but has no matching 37-parameter
+      // physical row (e.g. a fresh custom grid) -- show the risk breakdown only.
+      body.innerHTML = `<div class="cell-id-tag">${id}</div>` + riskBreakdownHtml(id);
+      return;
+    }
+
+    const g = (k,d=2)=>fmt(row[k],d), gi=(k)=>fmtInt(row[k]), gr=(k)=>fmtRaw(row[k]);
+    let impactHtml = '';
+    if (state.activeEvent && state.eventImpact[id]){
+      const imp = state.eventImpact[id];
+      const flags = [];
+      if (imp.liquefactionTriggered) flags.push('<span class="flag" style="color:#7ea6ff">LIQUEFACTION</span>');
+      if (imp.landslideTriggered) flags.push('<span class="flag" style="color:#c48a4a">LANDSLIDE</span>');
+      if (imp.tsunamiAlert) flags.push('<span class="flag" style="color:#4fd1e8">TSUNAMI</span>');
+      impactHtml = `
+        <div class="event-impact-box">
+          <div class="metric-group-title" style="margin-top:0">Live event impact \u00b7 M${state.activeEvent.mag.toFixed(1)} @ ${imp.distKm.toFixed(0)}km</div>
+          <div class="metric"><span class="k">SITE PGA (THIS EVENT)</span><span class="v">${imp.sitePGA.toFixed(3)} g</span></div>
+          <div class="metric"><span class="k">MODIFIED MERCALLI INTENSITY</span><span class="v">${imp.mmi.toFixed(1)}</span></div>
+          <div class="metric"><span class="k">DAMAGE LEVEL</span><span class="v" style="color:${DAMAGE_COLORS[imp.damageLevel]}">${imp.damageLevel}</span></div>
+          <div class="metric"><span class="k">EST. AFFECTED POPULATION</span><span class="v">${imp.affectedPop.toLocaleString()}</span></div>
+          ${flags.length ? `<div style="margin-top:6px">${flags.join(' ')}</div>` : '<div class="src-note" style="margin-top:6px">No secondary hazards triggered at this shaking level.</div>'}
+        </div>`;
+    }
+    body.innerHTML = impactHtml + `
+      <div class="cell-id-tag">${id}</div>
+      ${riskBreakdownHtml(id)}
+      <div class="metric"><span class="k">LATITUDE, LONGITUDE</span><span class="v">${g('Latitude',3)}, ${g('Longitude',3)}</span></div>
+      <div class="metric"><span class="k">GRID AREA</span><span class="v">${g('Grid_Area_km2',1)} km\u00b2</span></div>
+
+      <div class="metric-group-title">Seismic hazard (raw physical parameters)</div>
+      <div class="metric"><span class="k">PGA</span><span class="v">${g('PGA_g',3)} g</span></div>
+      <div class="metric"><span class="k">DIST. TO FAULT</span><span class="v">${g('Distance_to_Fault_km',1)} km</span></div>
+      <div class="metric"><span class="k">HISTORICAL QUAKES (150km)</span><span class="v">${gi('Historical_Quake_Count')}</span></div>
+      <div class="metric"><span class="k">MAX HISTORICAL MAGNITUDE</span><span class="v">${g('Max_Historical_Magnitude',1)}</span></div>
+      <div class="metric"><span class="k">SOIL AMPLIFICATION (Fa)</span><span class="v">${g('Soil_Amplification',2)}</span></div>
+      <div class="metric"><span class="k">LIQUEFACTION INDEX</span><span class="v">${g('Liquefaction_Index',3)}</span></div>
+
+      <div class="metric-group-title">Coastal &amp; terrain</div>
+      <div class="metric"><span class="k">DIST. TO COAST</span><span class="v">${g('Distance_to_Coast_km',1)} km</span></div>
+      <div class="metric"><span class="k">ELEVATION</span><span class="v">${gr(row.Elevation_m)==='\u2014'?'n/a':g('Elevation_m',0)+' m'}</span></div>
+      <div class="metric"><span class="k">TSUNAMI ZONE</span><span class="v">${gr(row.Tsunami_Inundation_Zone)}</span></div>
+      <div class="metric"><span class="k">COASTAL EXPOSURE</span><span class="v">${gr(row.Coastal_Exposure)}</span></div>
+      <div class="metric"><span class="k">AVG SLOPE</span><span class="v">${gr(row.Average_Slope_deg)==='\u2014'?'n/a':g('Average_Slope_deg',1)+'\u00b0'}</span></div>
+      <div class="metric"><span class="k">LANDSLIDE SUSCEPTIBILITY</span><span class="v">${g('Landslide_Susceptibility',3)}</span></div>
+      <div class="metric"><span class="k">ROCK TYPE</span><span class="v">${gr(row.Rock_Type)}</span></div>
+      <div class="metric"><span class="k">ANNUAL RAINFALL</span><span class="v">${gi('Annual_Rainfall_mm')} mm</span></div>
+
+      <div class="metric-group-title">Population &amp; exposure</div>
+      <div class="metric"><span class="k">POPULATION</span><span class="v">${gi('Population')}</span></div>
+      <div class="metric"><span class="k">POP. DENSITY</span><span class="v">${g('Population_Density',1)}/km\u00b2</span></div>
+      <div class="metric"><span class="k">BUILDING DENSITY</span><span class="v">${g('Building_Density',3)}</span></div>
+      <div class="metric"><span class="k">VULNERABLE POPULATION</span><span class="v">${gi('Vulnerable_Population')}</span></div>
+
+      <div class="metric-group-title">Infrastructure</div>
+      <div class="metric"><span class="k">HOSPITALS</span><span class="v">${gi('Hospital_Count')}</span></div>
+      <div class="metric"><span class="k">SCHOOLS</span><span class="v">${gi('School_Count')}</span></div>
+      <div class="metric"><span class="k">BRIDGES</span><span class="v">${gr(row.Bridge_Count)==='\u2014'?'n/a':gi('Bridge_Count')}</span></div>
+      <div class="metric"><span class="k">MAJOR ROAD LENGTH</span><span class="v">${g('Major_Road_Length_km',1)} km</span></div>
+      <div class="metric"><span class="k">AIRPORT / PORT</span><span class="v">${row.Airport?'Yes':'No'} / ${row.Port?'Yes':'No'}</span></div>
+      <div class="metric"><span class="k">DIST. TO MAIN ROAD</span><span class="v">${g('Distance_to_Main_Road_km',1)} km</span></div>
+      <div class="metric"><span class="k">TRAVEL TIME TO HOSPITAL</span><span class="v">${g('Travel_Time_to_Hospital_min',0)} min</span></div>
+      <div class="metric"><span class="k">ISOLATION INDEX</span><span class="v">${g('Isolation_Index',3)}</span></div>
+
+      <div class="metric-group-title">Land &amp; water</div>
+      <div class="metric"><span class="k">LAND COVER</span><span class="v">${gr(row.Land_Cover)}</span></div>
+      <div class="metric"><span class="k">NDVI</span><span class="v">${gr(row.NDVI)}</span></div>
+      <div class="metric"><span class="k">WATER BODY IN CELL</span><span class="v">${row.Water_Bodies?'Yes':'No'}</span></div>
+      <div class="metric"><span class="k">RIVER DISTANCE</span><span class="v">${gr(row.River_Distance_km)==='\u2014'?'n/a':g('River_Distance_km',1)+' km'}</span></div>
+
+      <div class="metric-group-title">Metadata</div>
+      <div class="metric"><span class="k">DATA SOURCE</span><span class="v" style="font-weight:400;font-size:10px;text-align:right">${gr(row.Data_Source)}</span></div>
+      <div class="metric"><span class="k">LAST UPDATED</span><span class="v">${gr(row.Last_Updated)}</span></div>
+      <div class="metric"><span class="k">CONFIDENCE</span><span class="v">${gr(row.Confidence)}</span></div>
+    `;
+  }
+
+  function selectLayer(key){
+    state.activeLayer = key;
+    document.querySelectorAll('#layer-buttons .hazard-seg button, #layer-buttons .layer-btn').forEach(b=>b.classList.remove('active'));
+    const match = document.querySelector(`#layer-buttons [data-layer-key="${key}"]`);
+    if (match) match.classList.add('active');
+    updateLegend(); renderGrid();
+  }
+  function buildLayerButtons(){
+    const wrap = document.getElementById('layer-buttons');
+    wrap.innerHTML = '';
+
+    // Grouped Hazard / Impact / Risk selector, one row per hazard category.
+    HAZARD_CATEGORIES.forEach(cat=>{
+      const group = document.createElement('div');
+      group.style.marginBottom = '10px';
+      const label = document.createElement('label');
+      label.textContent = cat.label;
+      label.style.marginBottom = '4px';
+      group.appendChild(label);
+      const seg = document.createElement('div');
+      seg.className = 'seg hazard-seg';
+      ['hazard','impact','risk'].forEach(type=>{
+        const key = `${cat.id}_${type}`;
+        const btn = document.createElement('button');
+        btn.textContent = type[0].toUpperCase() + type.slice(1);
+        btn.dataset.layerKey = key;
+        if (key === state.activeLayer) btn.classList.add('active');
+        btn.addEventListener('click', ()=> selectLayer(key));
+        seg.appendChild(btn);
+      });
+      group.appendChild(seg);
+      wrap.appendChild(group);
+    });
+
+    // Standalone layers (combined risk, physical indices).
+    NUMERIC_LAYERS.filter(l=>!l.group).forEach(l=>{
+      const btn = document.createElement('button');
+      btn.className = 'layer-btn' + (l.key===state.activeLayer?' active':'');
+      btn.dataset.layerKey = l.key;
+      const swatch = l.ramp==='pop' ? 'linear-gradient(90deg,#1e2d3c,#3d6ec4,#e2a53d)' : 'linear-gradient(90deg,#2eab71,#e08c31,#c0392b)';
+      btn.innerHTML = `<span style="display:flex;align-items:center"><span class="swatch" style="background:${swatch}"></span>${l.label}</span>`;
+      btn.addEventListener('click', ()=> selectLayer(l.key));
+      wrap.appendChild(btn);
+    });
+  }
+  function updateLegend(){
+    if (state.activeEvent){
+      document.getElementById('legend-title').innerHTML = 'Legend &mdash; live event impact';
+      document.getElementById('legend-note').textContent = 'Modified Mercalli damage category from this event\u2019s site-specific PGA (Wald et al. 1999 relationship). Colored borders flag triggered secondary hazards: cyan=tsunami alert, blue=liquefaction, brown=landslide.';
+      const grad = document.getElementById('legend-gradient');
+      grad.style.background = `linear-gradient(90deg, ${DAMAGE_COLORS.None}, ${DAMAGE_COLORS.Light}, ${DAMAGE_COLORS.Moderate}, ${DAMAGE_COLORS.Severe})`;
+      document.getElementById('legend-min').textContent = 'None';
+      document.getElementById('legend-max').textContent = 'Severe';
+      return;
+    }
+    const l = NUMERIC_LAYERS.find(x=>x.key===state.activeLayer);
+    document.getElementById('legend-title').innerHTML = 'Legend &mdash; ' + l.label.toLowerCase();
+    document.getElementById('legend-note').textContent = l.note;
+    const grad = document.getElementById('legend-gradient');
+    const fn = rampFn(l.ramp);
+    const stops = []; for (let i=0;i<=10;i++) stops.push(fn(i/10));
+    grad.style.background = `linear-gradient(90deg, ${stops.join(',')})`;
+    const [lo,hi] = computeExtent(l.key, l.source);
+    document.getElementById('legend-min').textContent = lo.toFixed(2);
+    document.getElementById('legend-max').textContent = hi.toFixed(2);
+    if (l.source==='risk' && !Object.keys(riskRows).length){
+      document.getElementById('legend-note').textContent = l.note + ' \u2014 no CalculatedRisks.csv loaded, cells shown grey.';
+    }
+  }
+
+  // ---------------- MONTE CARLO SIM MODE ----------------
+  const sampler = makeSampler(seis.density_grid);
+  let simEvents = [];
+  let simLayer = L.layerGroup();
+  let selectedSimEvent = null;
+
+  function magColor(m){ if(m<5.5) return '#ffe27a'; if(m<6.5) return '#e2a53d'; if(m<7.5) return '#e08c31'; return '#c0392b'; }
+
+  function renderSimEvents(){
+    simLayer.clearLayers();
+    simEvents.forEach(e=>{
+      const r = 3 + (e.mag-4.5)*2.2;
+      const marker = L.circleMarker([e.lat, e.lon], {
+        radius:r, color:'#0d1418', weight:1, fillColor:magColor(e.mag),
+        fillOpacity: e.generation===0 ? 0.92 : 0.6
+      });
+      marker.on('click', ()=> selectSimEvent(e));
+      marker.bindTooltip(`M${e.mag.toFixed(1)} \u00b7 depth ${e.depth.toFixed(0)}km \u00b7 gen ${e.generation}`);
+      marker.addTo(simLayer);
+    });
+    simLayer.addTo(map);
+  }
+
+  function selectSimEvent(e){
+    selectedSimEvent = e;
+    activateEventImpact(e);
+    document.getElementById('panel-title').firstChild.textContent = 'Simulated event ';
+    document.getElementById('selBadge').textContent = `M${e.mag.toFixed(1)}`;
+    const nf = nearestFault(e.lat, e.lon, faults);
+    const gm = stochasticGroundMotion(e.mag, nf.distKm);
+    const body = document.getElementById('cell-content');
+    body.innerHTML = `
+      <div class="src-note" style="margin-top:0;margin-bottom:8px">Grid is now colored by this event's live impact (see map). Click any cell to see its specific breakdown, or click another event.</div>
+      <div class="metric"><span class="k">LOCATION</span><span class="v">${e.lat.toFixed(3)}, ${e.lon.toFixed(3)}</span></div>
+      <div class="metric"><span class="k">DEPTH</span><span class="v">${e.depth.toFixed(0)} km</span></div>
+      <div class="metric"><span class="k">GENERATION</span><span class="v">${e.generation} ${e.parentId!==null?'(triggered)':'(background)'}</span></div>
+      <div class="metric"><span class="k">NEAREST FAULT</span><span class="v">${nf.fault?nf.fault.name:'n/a'}</span></div>
+      <div class="metric"><span class="k">DISTANCE</span><span class="v">${nf.distKm.toFixed(1)} km</span></div>
+      <div class="metric"><span class="k">SYNTHETIC PGA (AT FAULT)</span><span class="v">${gm.pga_g.toFixed(3)} g</span></div>
+      <div class="metric"><span class="k">CORNER FREQUENCY</span><span class="v">${gm.cornerFreq.toFixed(3)} Hz</span></div>
+      <div class="metric-group-title">Synthetic accelerogram (FFT)</div>
+      <canvas class="trace" id="traceWave"></canvas>
+      <div class="metric-group-title">Fourier amplitude spectrum</div>
+      <canvas class="trace" id="traceSpec"></canvas>
+    `;
+    drawWave(document.getElementById('traceWave'), gm.waveform);
+    drawSpectrum(document.getElementById('traceSpec'), gm.ampSpectrum, gm.freqStep);
+  }
+  function drawWave(cv, wave){
+    const rect = cv.getBoundingClientRect();
+    cv.width = rect.width*devicePixelRatio; cv.height = rect.height*devicePixelRatio;
+    const c = cv.getContext('2d'); const w=cv.width,h=cv.height;
+    c.clearRect(0,0,w,h);
+    c.strokeStyle='#24373f'; c.lineWidth=1; c.beginPath(); c.moveTo(0,h/2); c.lineTo(w,h/2); c.stroke();
+    const maxAmp = Math.max(...wave.map(Math.abs))||1;
+    c.strokeStyle='#e2a53d'; c.lineWidth=1.2; c.shadowColor='#e2a53d'; c.shadowBlur=4;
+    c.beginPath();
+    wave.forEach((v,i)=>{ const x=i/(wave.length-1)*w, y=h/2-(v/maxAmp)*(h/2-4); if(i===0)c.moveTo(x,y); else c.lineTo(x,y); });
+    c.stroke(); c.shadowBlur=0;
+  }
+  function drawSpectrum(cv, spec, df){
+    const rect = cv.getBoundingClientRect();
+    cv.width = rect.width*devicePixelRatio; cv.height = rect.height*devicePixelRatio;
+    const c = cv.getContext('2d'); const w=cv.width,h=cv.height;
+    c.clearRect(0,0,w,h);
+    const vals = spec.slice(1).filter(v=>v>0);
+    const maxV = Math.max(...vals), minV = Math.max(Math.min(...vals), maxV*1e-6);
+    const logMax=Math.log10(maxV), logMin=Math.log10(minV);
+    c.strokeStyle='#c0392b'; c.lineWidth=1.2; c.shadowColor='#c0392b'; c.shadowBlur=3;
+    c.beginPath(); let started=false;
+    spec.forEach((v,k)=>{
+      if (k<1||v<=0) return;
+      const f=k*df, fMin=0.01, fMax=50;
+      if (f<fMin||f>fMax) return;
+      const x=(Math.log10(f)-Math.log10(fMin))/(Math.log10(fMax)-Math.log10(fMin))*w;
+      const lv=Math.max(Math.log10(v), logMin);
+      const y=h-(lv-logMin)/(logMax-logMin||1)*(h-4)-2;
+      if(!started){c.moveTo(x,y);started=true;} else c.lineTo(x,y);
+    });
+    c.stroke(); c.shadowBlur=0;
+  }
+
+  document.getElementById('runBtn').addEventListener('click', ()=>{
+    const nBackground = parseInt(document.getElementById('nBackground').value)||120;
+    const mMax = parseFloat(document.getElementById('mMax').value)||9.3;
+    const k = parseFloat(document.getElementById('kProd').value)||0.06;
+    simEvents = simulateCatalog({nBackground, bValue:seis.b_value, Mmin:4.5, Mmax:mMax, sampler, depthPctiles:seis.depth_percentiles_km, k, alpha:1.15});
+    document.getElementById('stTotal').textContent = simEvents.length;
+    document.getElementById('stMax').textContent = simEvents.length? Math.max(...simEvents.map(e=>e.mag)).toFixed(1):'\u2014';
+    document.getElementById('stGen').textContent = simEvents.length? Math.max(...simEvents.map(e=>e.generation)):0;
+    const trig = simEvents.filter(e=>e.parentId!==null).length;
+    document.getElementById('stTrig').textContent = simEvents.length? Math.round(100*trig/simEvents.length)+'%':'0%';
+    renderSimEvents();
+    const largest = simEvents.length ? simEvents.reduce((a,b)=>a.mag>b.mag?a:b) : null;
+    if (largest && largest.mag >= 6.0){
+      selectSimEvent(largest);
+    }
+  });
+  document.getElementById('clearBtn').addEventListener('click', ()=>{
+    simEvents=[]; simLayer.clearLayers();
+    clearEventImpact();
+    document.getElementById('stTotal').textContent='0'; document.getElementById('stMax').textContent='\u2014';
+    document.getElementById('stGen').textContent='0'; document.getElementById('stTrig').textContent='0%';
+    document.getElementById('cell-content').innerHTML = '<div class="cell-empty">Run a simulation, then click an event marker.</div>';
+    document.getElementById('selBadge').textContent = '\u2014';
+  });
+
+  // ---------------- MODE TABS ----------------
+  document.querySelectorAll('.tab').forEach(tab=>{
+    tab.addEventListener('click', ()=>{
+      document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+      tab.classList.add('active');
+      state.mode = tab.dataset.mode;
+      document.getElementById('mode-grid').style.display = state.mode==='grid' ? '' : 'none';
+      document.getElementById('mode-sim').style.display = state.mode==='sim' ? '' : 'none';
+      if (state.mode==='grid') clearEventImpact();
+      document.getElementById('cell-content').innerHTML = state.mode==='grid'
+        ? '<div class="cell-empty">Click a grid cell to see its full 37-parameter breakdown.</div>'
+        : '<div class="cell-empty">Run a simulation, then click an event marker.</div>';
+      document.getElementById('selBadge').textContent = '\u2014';
+    });
+  });
+
+  window.__clearEventImpact = clearEventImpact;
+
+  // ---------------- FILE UPLOADS ----------------
+  function markLoaded(which, ok){
+    document.getElementById('dot-'+which).className = 'status-dot ' + (ok?'ok':'demo');
+  }
+
+  function applyGridCsv(text){
+    const parsedGrid = Papa.parse(text.trim(), {header:true, dynamicTyping:true, skipEmptyLines:true});
+    const newRows = deriveComputedFields(indexByCellId(parsedGrid.data));
+    if (!Object.keys(newRows).length) throw new Error('no rows with a recognizable cell_id column');
+    rows = newRows;
+    state.gridGeojson = buildGeojsonFromRows(newRows);
+    markLoaded('grid', true);
+    buildLayerButtons();
+    updateLegend();
+    renderGrid();
+    if (state.selectedId) selectCell(state.selectedId);
+  }
+
+  function applyRiskCsv(text){
+    const newRiskRows = loadRiskCsv(text);
+    if (!Object.keys(newRiskRows).length) throw new Error('no rows with a cell_id column');
+    riskRows = newRiskRows;
+    markLoaded('risk', true);
+    updateLegend();
+    renderGrid();
+    if (state.selectedId) selectCell(state.selectedId);
+  }
+
+  function readSelectedFile(input, apply, label){
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = event=>{
+      try{
+        apply(event.target.result);
+      }catch(err){
+        alert('Could not parse ' + label + ': ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  document.getElementById('f-grid').addEventListener('change', event=>{
+    readSelectedFile(event.target, applyGridCsv, 'CalculationInput.csv');
+  });
+  document.getElementById('f-risk').addEventListener('change', event=>{
+    readSelectedFile(event.target, applyRiskCsv, 'CalculatedRisks.csv');
+  });
+
+  async function loadNamedRuntimeFile(filename, apply, which){
+    try{
+      const response = await fetch(filename, {cache:'no-store'});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      apply(await response.text());
+    }catch(err){
+      markLoaded(which, false);
+      console.info(filename + ' was not loaded; affected cells remain gray.', err.message);
+    }
+  }
+
+  // Browsers block automatic neighboring-file access under file://. When this
+  // page is opened through Live Server or python -m http.server, these exact
+  // filenames are loaded automatically from the same directory.
+  if (location.protocol === 'http:' || location.protocol === 'https:'){
+    loadNamedRuntimeFile('CalculationInput.csv', applyGridCsv, 'grid');
+    loadNamedRuntimeFile('CalculatedRisks.csv', applyRiskCsv, 'risk');
+  }
+  document.getElementById('f-meta').addEventListener('change', (e)=>{
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt)=>{
+      try{
+        metadata = JSON.parse(evt.target.result);
+        markLoaded('meta', true);
+        const note = document.getElementById('metadata-note');
+        const w = metadata.weights || {};
+        note.style.display = 'block';
+        note.innerHTML = `<b>Model weights:</b> EQ ${w.earthquake ?? '\u2014'} \u00b7 Tsunami ${w.tsunami ?? '\u2014'} \u00b7 Landslide ${w.landslide ?? '\u2014'} \u00b7 Isolation ${w.isolation ?? '\u2014'}` +
+          (metadata.monte_carlo_runs ? ` \u00b7 ${metadata.monte_carlo_runs} MC runs` : '') +
+          (metadata.disclaimer ? `<br><br>${metadata.disclaimer}` : '');
+      }catch(err){ alert('Could not parse model_metadata.json: ' + err.message); }
+    };
+    reader.readAsText(file);
+  });
+
+  buildLayerButtons();
+  updateLegend();
+  renderGrid();
+})();
+
+</script>
+</body>
+</html>
